@@ -1,15 +1,15 @@
 // Service worker: la app funciona sin conexión.
 // Al publicar cambios, sube el número de versión para que todos los dispositivos se actualicen.
-const VERSION = 'hojas-v1.1.0';
+const VERSION = 'hojas-v1.1.1';
 const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/styles.css',
-  './js/app.js', './js/audio.js', './js/config.js', './js/db.js', './js/editor.js', './js/fsrs.js',
-  './js/heatmap.js', './js/icons.js', './js/images.js', './js/pomodoro.js', './js/render.js',
-  './js/search.js', './js/store.js', './js/study.js', './js/sync.js', './js/ui.js',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
+  './styles.css',
+  './app.js', './audio.js', './config.js', './db.js', './editor.js', './fsrs.js',
+  './heatmap.js', './icons.js', './images.js', './pomodoro.js', './render.js',
+  './search.js', './store.js', './study.js', './sync.js', './ui.js',
+  './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
 ];
 const CDN = [
   'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css',
