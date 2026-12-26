@@ -1,5 +1,5 @@
 // Sesión de estudio: repetición espaciada (FSRS) o repaso libre, con volteo 3D, gestos y atajos.
-import { h, icon, btn, iconBtn, toast } from './ui.js';
+import { h, icon, btn, iconBtn, toast, modal } from './ui.js';
 import * as store from './store.js';
 import { schedule, preview } from './fsrs.js';
 import { renderFace, hydrate } from './render.js';
@@ -65,6 +65,30 @@ export function startStudy(root, folderId, mode = 'fsrs', filter = null) {
     audio.configure(store.state.settings.sound, store.state.settings.volume);
     soundBtn.innerHTML = ''; soundBtn.append(icon(store.state.settings.sound ? 'sound' : 'mute', 20));
   });
+  const ambBtn = iconBtn('headphones', 'Sonido ambiente para estudiar', () => openAmbient(), 'amb-btn');
+  const paintAmb = () => ambBtn.classList.toggle('on', audio.ambientKind() !== 'off');
+  const amb0 = { kind: 'off', volume: 0.45, ...(store.state.settings.ambient || {}) };
+  if (amb0.kind !== 'off' && audio.ambientKind() !== amb0.kind) audio.startAmbient(amb0.kind, amb0.volume);
+  paintAmb();
+  function openAmbient() {
+    audio.unlock();
+    const cur = { kind: 'off', volume: 0.45, ...(store.state.settings.ambient || {}) };
+    const list = h('div', { class: 'amb-list' });
+    const paint = () => {
+      list.innerHTML = '';
+      for (const a of audio.AMBIENTS) {
+        list.append(h('button', { type: 'button', class: 'choice' + (cur.kind === a.id ? ' on' : ''), onclick: () => {
+          cur.kind = a.id; audio.startAmbient(a.id, cur.volume); store.saveSettings({ ambient: { ...cur } }); paint(); paintAmb();
+        } }, h('b', {}, a.label), a.desc ? h('small', {}, a.desc) : null));
+      }
+    };
+    paint();
+    const vol = h('input', { type: 'range', min: 0.05, max: 1, step: 0.05, value: cur.volume,
+      oninput: (e) => { cur.volume = +e.target.value; audio.setAmbientVolume(cur.volume); },
+      onchange: () => store.saveSettings({ ambient: { ...cur } }) });
+    modal(h('div', { class: 'stack' }, list, h('label', { class: 'field' }, h('span', { class: 'label' }, 'Volumen del ambiente'), vol),
+      h('p', { class: 'muted small', style: { margin: 0 } }, 'Suena solo mientras estudias. Para tu música (Spotify, YouTube), deja esto en Silencio.')), { title: 'Sonido ambiente' });
+  }
   const starBtn = iconBtn('star', 'Marcar como crítica / frecuente (S)', () => toggleStar(), 'star-btn');
   starBtn.disabled = true;
   const undoBtn = iconBtn('undo', 'Deshacer última calificación (Z)', () => undo());
@@ -79,7 +103,7 @@ export function startStudy(root, folderId, mode = 'fsrs', filter = null) {
     h('header', { class: 'bar study-top' },
       iconBtn('back', 'Salir', () => { location.hash = folderId ? '#/folder/' + folderId : '#/'; }),
       h('div', { class: 'bar-title' }, h('span', { class: 'study-title' }, title), h('span', { class: 'study-mode' }, (filterLabel ? filterLabel + ' · ' : '') + (free ? 'Repaso libre · no cambia tus fechas' : 'Repetición espaciada'))),
-      h('div', { class: 'bar-actions' }, pomoW.el, starBtn, undoBtn, soundBtn)),
+      h('div', { class: 'bar-actions' }, pomoW.el, ambBtn, starBtn, undoBtn, soundBtn)),
     progressBar, progress, stage, answerBar, hint);
   root.innerHTML = '';
   root.append(page);
@@ -365,6 +389,7 @@ export function startStudy(root, folderId, mode = 'fsrs', filter = null) {
 
   return () => {
     document.removeEventListener('keydown', onKey);
+    audio.stopAmbient();
     pomoW.destroy();
   };
 }

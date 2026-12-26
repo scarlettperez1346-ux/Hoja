@@ -1,6 +1,6 @@
 // Service worker: la app funciona sin conexión.
 // Al publicar cambios, sube el número de versión para que todos los dispositivos se actualicen.
-const VERSION = 'hojas-v1.1.1';
+const VERSION = 'hojas-v1.2.0';
 const SHELL = [
   './',
   './index.html',

@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   maxInterval: 36500,
   pomodoro: { focus: 25, short: 5, long: 15, every: 4, autoStart: false },
   seenGestureHint: false,
+  ambient: { kind: 'off', volume: 0.45 },
   updatedAt: 0,
 };
 

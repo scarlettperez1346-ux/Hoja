@@ -428,7 +428,8 @@ async function openSettings() {
         h('li', {}, h('kbd', {}, 'Ctrl K'), ' buscar'),
         h('li', {}, h('kbd', {}, 'Espacio'), ' voltear · ', h('kbd', {}, '1–4'), ' calificar · ', h('kbd', {}, 'Z'), ' deshacer · ', h('kbd', {}, 'S'), ' marcar crítica'),
         h('li', {}, h('kbd', {}, 'Ctrl Enter'), ' guardar tarjeta · ', h('kbd', {}, 'Ctrl Shift C'), ' ocultar selección'),
-        h('li', {}, 'En pantalla táctil: toca para voltear y desliza para calificar.'))),
+        h('li', {}, 'En pantalla táctil: toca para voltear y desliza para calificar.'),
+        h('li', {}, 'Sonido ambiente (ruido marrón, lluvia, Bach…): botón de audífonos al estudiar.'))),
     h('p', { class: 'muted small center' }, `Hojas v${APP_VERSION} · tus datos viven en este dispositivo y, si lo activas, en tu Google Drive.`)),
   { title: 'Ajustes', wide: true });
 }
