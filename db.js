@@ -1,7 +1,7 @@
 // Capa mínima sobre IndexedDB (sin dependencias).
 const DB_NAME = 'hojas-db';
-const DB_VERSION = 1;
-export const STORES = ['folders', 'notes', 'cards', 'media', 'reviews'];
+const DB_VERSION = 2;
+export const STORES = ['folders', 'notes', 'cards', 'media', 'reviews', 'sessions'];
 
 let dbPromise = null;
 

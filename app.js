@@ -12,6 +12,7 @@ import { openEditor } from './editor.js';
 import { startStudy } from './study.js';
 import { plainText } from './render.js';
 import { APP_VERSION } from './config.js';
+import * as planner from './planner.js';
 
 const app = document.getElementById('app');
 const THEMES = [
@@ -43,6 +44,8 @@ function route() {
     const filter = params.get('tag') || params.get('starred') ? { tag: params.get('tag') || null, starred: params.get('starred') === '1' } : null;
     cleanup = startStudy(app, parts[1] && parts[1] !== 'all' ? parts[1] : null, params.get('mode') || 'fsrs', filter);
   }
+  else if (parts[0] === 'horario') cleanup = withTopBar((main) => (parts[1] === 'ajustes' ? planner.viewScheduleSettings(main) : planner.viewHorario(main, params)));
+  else if (parts[0] === 'bloque') cleanup = planner.viewRunner(app);
   else if (parts[0] === 'edit' && parts[1]) cleanup = openEditor(app, { noteId: parts[1] });
   else if (parts[0] === 'new') cleanup = openEditor(app, { folderId: params.get('folder') });
   else cleanup = viewHome();
@@ -51,6 +54,16 @@ function route() {
 
 const go = (hash) => { location.hash = hash; };
 const searchOpts = { onOpenNote: (id) => go('#/edit/' + id), onOpenFolder: (id) => go('#/folder/' + id) };
+
+/** Monta una vista con la barra superior fija; la vista recibe un contenedor propio. */
+function withTopBar(viewFn) {
+  const tb = topBar();
+  const main = h('main');
+  app.innerHTML = '';
+  app.append(tb.el, main);
+  const inner = viewFn(main);
+  return () => { tb.destroy(); if (inner) inner(); };
+}
 
 // ───────── barra superior ─────────
 function syncChip() {
@@ -68,16 +81,18 @@ function topBar() {
   const pomoSlot = h('div', { class: 'top-pomo' });
   let pw = null;
   if (pomo.isRunning()) { pw = pomo.widget({ compact: true }); pomoSlot.append(pw.el); }
+  const pill = planner.runnerPill();
   const bar = h('header', { class: 'topbar' },
     h('a', { class: 'brand', href: '#/' }, h('span', { class: 'brand-mark' }, icon('leaf', 22)), h('span', { class: 'brand-name' }, 'Hojas')),
     h('button', { class: 'search-trigger', type: 'button', onclick: () => openSearch(searchOpts) },
       icon('search', 18), h('span', {}, 'Buscar'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl K')),
     h('div', { class: 'top-actions' },
-      pomoSlot, syncChip(),
+      pill.el, pomoSlot, syncChip(),
+      iconBtn('calendar', 'Horario', () => go('#/horario'), location.hash.startsWith('#/horario') ? 'on' : ''),
       iconBtn('timer', 'Pomodoro', () => pomo.openSettings()),
       iconBtn('palette', 'Tema', openThemes),
       iconBtn('settings', 'Ajustes y respaldo', openSettings)));
-  return { el: bar, destroy: () => pw && pw.destroy() };
+  return { el: bar, destroy: () => { if (pw) pw.destroy(); pill.destroy(); } };
 }
 
 // ───────── menú de estudio con filtros ─────────
@@ -164,6 +179,7 @@ function viewHome() {
           store.liveCards().length ? btn('Estudiar…', { cls: 'ghost big', icon: 'filter', onClick: () => openStudyMenu(), title: 'Elegir etiqueta, críticas o repaso libre' }) : null,
           btn('Nueva tarjeta', { cls: dueTotal ? 'ghost big' : 'primary big', icon: 'plus', onClick: () => go('#/new') }))),
       quickRow(null),
+      planner.nowCard(),
       backupNudge ? h('div', { class: 'nudge' }, icon('info', 18), h('span', {}, 'Hace tiempo no respaldas. Conecta Google Drive o descarga un respaldo en Ajustes.'), btn('Abrir ajustes', { cls: 'ghost sm', onClick: openSettings })) : null,
       h('div', { class: 'home-grid' },
         h('section', { class: 'panel folders' },
@@ -456,6 +472,7 @@ async function boot() {
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(searchOpts); }
   });
+  planner.resumeOnLoad();
   route();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

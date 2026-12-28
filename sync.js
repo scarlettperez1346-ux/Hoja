@@ -4,7 +4,7 @@ import * as db from './db.js';
 import { state, loadAll, notify, saveDrive, setSyncStatus, liveNotes, forgetMediaURL } from './store.js';
 import { GOOGLE_CLIENT_ID, BACKUP_FILENAME, DRIVE_SCOPE, APP_VERSION } from './config.js';
 
-const KINDS = ['folders', 'notes', 'cards', 'reviews'];
+const KINDS = ['folders', 'notes', 'cards', 'reviews', 'sessions'];
 
 // ───────── base64 ─────────
 const b64cache = new Map();
@@ -39,6 +39,7 @@ export async function exportData() {
     notes: [...state.notes.values()],
     cards: [...state.cards.values()],
     reviews: [...state.reviews.values()],
+    sessions: [...state.sessions.values()],
     settings: state.settings,
     media: mediaOut,
   };

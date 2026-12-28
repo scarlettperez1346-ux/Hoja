@@ -3,6 +3,7 @@
 import * as db from './db.js';
 import { newCardState } from './fsrs.js';
 import { clozeNumbers } from './render.js';
+import { defaultSchedule } from './horario-base.js';
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   pomodoro: { focus: 25, short: 5, long: 15, every: 4, autoStart: false },
   seenGestureHint: false,
   ambient: { kind: 'off', volume: 0.45 },
+  schedule: null,
   updatedAt: 0,
 };
 
@@ -26,6 +28,7 @@ export const state = {
   notes: new Map(),
   cards: new Map(),
   reviews: new Map(),
+  sessions: new Map(),
   settings: structuredClone(DEFAULT_SETTINGS),
   drive: { key: 'drive', connected: false, email: null, fileId: null, lastSync: null, remoteModified: null },
   sync: { status: 'idle', message: '' },
@@ -41,16 +44,21 @@ function changed() { notify(); if (localChangeHook) localChangeHook(); }
 
 // ───────── carga ─────────
 export async function loadAll() {
-  const [folders, notes, cards, reviews, settings, drive] = await Promise.all([
+  const [folders, notes, cards, reviews, settings, drive, sessions] = await Promise.all([
     db.getAll('folders'), db.getAll('notes'), db.getAll('cards'), db.getAll('reviews'),
-    db.get('meta', 'settings'), db.get('meta', 'drive'),
+    db.get('meta', 'settings'), db.get('meta', 'drive'), db.getAll('sessions'),
   ]);
+  state.sessions = new Map(sessions.map((x) => [x.id, x]));
   state.folders = new Map(folders.map((x) => [x.id, x]));
   state.notes = new Map(notes.map((x) => [x.id, x]));
   state.cards = new Map(cards.map((x) => [x.id, x]));
   state.reviews = new Map(reviews.map((x) => [x.id, x]));
   if (settings) state.settings = { ...structuredClone(DEFAULT_SETTINGS), ...settings, pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...(settings.pomodoro || {}) } };
   if (drive) state.drive = { ...state.drive, ...drive };
+  if (!state.settings.schedule) {
+    state.settings.schedule = defaultSchedule();
+    await db.put('meta', { ...state.settings, key: 'settings' }); // sin cambiar updatedAt: un horario de Drive tiene prioridad
+  }
 }
 
 const live = (m) => [...m.values()].filter((x) => !x.deleted);
@@ -58,6 +66,7 @@ export const liveFolders = () => live(state.folders);
 export const liveNotes = () => live(state.notes);
 export const liveCards = () => live(state.cards);
 export const liveReviews = () => live(state.reviews);
+export const liveSessions = () => live(state.sessions);
 
 // ───────── fechas ─────────
 export function dayKey(ts = Date.now()) {
@@ -316,6 +325,23 @@ export function counts(folderId = null) {
   }
   const newToday = fresh ? pickNewCards((c) => !ids || ids.has(c.folderId)).length : 0;
   return { total, fresh, learn, review, newToday };
+}
+
+// ───────── sesiones de estudio (bloques del horario) ─────────
+export async function saveSession(s) {
+  const now = Date.now();
+  const rec = { id: uid(), createdAt: now, ...s, updatedAt: now };
+  state.sessions.set(rec.id, rec);
+  await db.put('sessions', rec);
+  changed();
+  return rec;
+}
+
+/** Minutos estudiados por día (excluye pausas). */
+export function sessionsOn(day) { return liveSessions().filter((s) => s.date === day); }
+
+export async function saveSchedule(schedule) {
+  await saveSettings({ schedule: structuredClone(schedule) });
 }
 
 // ───────── ajustes y meta ─────────
