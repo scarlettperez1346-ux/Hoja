@@ -7,6 +7,8 @@ import { openAmbientPicker, ambientSettings } from './ambient-ui.js';
 import {
   SUBJECTS, SEGMENTS, PRESETS, toMin, fmtMin, blockMinutes, blockEnd, subjectOf, segOf, segLabel, fmtDuration, defaultSchedule,
 } from './horario-base.js';
+import { itemFor, describe, segmentsFor } from './guia.js';
+import * as gui from './guia-ui.js';
 
 const DOW = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const DOW_S = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -58,6 +60,8 @@ let wakeLock = null;
 
 const persist = () => { try { if (run) localStorage.setItem(RKEY, JSON.stringify(run)); else localStorage.removeItem(RKEY); } catch { /* sin almacenamiento */ } };
 const emit = () => subs.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
+export const currentRun = () => run;
+export const runProgress = () => (run ? { idx: run.idx, elapsed: elapsedCur() } : null);
 export const isRunning = () => !!run && !run.finished;
 export function onRunner(fn) { subs.add(fn); return () => subs.delete(fn); }
 const curSeg = () => (run ? run.segments[Math.min(run.idx, run.segments.length - 1)] : null);
@@ -140,10 +144,10 @@ function advance(auto, carry = 0) {
   enterSegment(false);
 }
 
-export function startRun({ title, subject, segments, blockId = null, tplId = null, date = store.dayKey(), folderId = null, mode = 'plan' }) {
+export function startRun({ title, subject, segments, blockId = null, tplId = null, date = store.dayKey(), folderId = null, mode = 'plan', guide = null }) {
   audio.unlock();
   run = {
-    id: store.uid(), title, subject, segments: clone(segments), blockId, tplId, date, folderId, mode,
+    id: store.uid(), title, subject, segments: clone(segments), blockId, tplId, date, folderId, mode, guide,
     idx: 0, startedAt: Date.now(), segStart: Date.now(), spentCur: 0, paused: false, spent: segments.map(() => 0), extra: {}, finished: false,
   };
   persist();
@@ -211,9 +215,11 @@ export function resumeOnLoad() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && isRunning()) { tick(); keepAwake(true); } });
 }
 
-function startBlock(dayKey, t, b) {
+export function startBlock(dayKey, t, b) {
+  const item = itemFor(dayKey, b);
+  const info = item ? describe(item, dayKey) : null;
   const begin = () => {
-    startRun({ title: b.title || subjectOf(b.subject).label, subject: b.subject, segments: b.segments, blockId: b.id, tplId: t?.id || null, date: dayKey, folderId: b.folderId || null });
+    startRun({ title: info ? info.title : b.title || subjectOf(b.subject).label, subject: b.subject === 'CIE' && item?.s ? item.s : b.subject, segments: segmentsFor(item, b.segments), guide: item && !item.done ? item : null, blockId: b.id, tplId: t?.id || null, date: dayKey, folderId: b.folderId || null });
     go('#/bloque');
   };
   if (isRunning()) {
@@ -229,6 +235,14 @@ const fmtClock = (ms) => {
   const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60;
   return (hh ? `${hh}:${String(mm).padStart(2, '0')}` : String(mm).padStart(2, '0')) + ':' + String(ss).padStart(2, '0');
 };
+
+/** Empieza una sesión de Mi ruta fuera del horario. */
+export function startGuide(item, segments = PRESETS[0].segments) {
+  const info = describe(item);
+  const begin = () => { startRun({ title: info.title, subject: item.s || 'OTR', segments, mode: 'quick', guide: item }); go('#/bloque'); };
+  if (isRunning()) confirmDialog(`Ya tienes «${run.title}» en curso. ¿Terminarlo y empezar este?`, { ok: 'Sí, cambiar' }).then(async (ok) => { if (ok) { await finish(false); clearRun(); begin(); } });
+  else { if (run) clearRun(); begin(); }
+}
 
 /** Píldora para la barra superior mientras hay un bloque en curso. */
 export function runnerPill() {
@@ -265,7 +279,7 @@ export function nowCard() {
       btn('Ver horario', { cls: 'ghost', icon: 'calendar', onClick: () => go('#/horario') }));
   }
   const nm = nowMin();
-  const pending = blocks.filter((b) => !doneSession(today, b.id) && b.subject !== 'PAU');
+  const pending = blocks.filter((b) => !doneSession(today, b.id) && !itemFor(today, b)?.done && b.subject !== 'PAU');
   const current = pending.find((b) => toMin(b.start) <= nm && nm < blockEnd(b));
   const next = pending.find((b) => toMin(b.start) > nm);
   const target = current || next;
@@ -276,6 +290,8 @@ export function nowCard() {
       btn('Ver horario', { cls: 'ghost', icon: 'calendar', onClick: () => go('#/horario') }));
   }
   const sub = subjectOf(target.subject);
+  const info = describe(itemFor(today, target), today);
+  if (info) return gui.nowGuide({ info, target, current, sub, onStart: () => startBlock(today, t, target) });
   return h('section', { class: 'now-card' },
     h('span', { class: `now-ic c-${sub.color}` }, icon(sub.icon, 22)),
     h('div', { class: 'grow' },
@@ -305,6 +321,7 @@ function blockSheet(dayKey, t, b) {
   const close = modal(h('div', { class: 'stack' },
     h('div', { class: 'row gap' }, h('span', { class: `f-ic c-${sub.color}` }, icon(sub.icon, 20)),
       h('div', { class: 'grow' }, h('b', {}, b.title || sub.label), h('p', { class: 'muted small', style: { margin: 0 } }, `${longDate(dayKey)} · ${b.start}–${fmtMin(blockEnd(b))} · ${fmtDuration(blockMinutes(b))}`))),
+    gui.sheetGuide(dayKey, b, () => close()),
     h('ol', { class: 'seg-list' }, b.segments.map((s) => h('li', { class: 'seg-' + s.type }, icon(segOf(s.type).icon, 16), h('span', { class: 'grow' }, segLabel(s)), h('b', {}, `${s.min} min`)))),
     done ? h('p', { class: 'ok-line' }, icon('check', 16), ` Hecho · ${done.focusMin} min de estudio`) : tries.length ? h('p', { class: 'muted small' }, `Empezado: ${tries[tries.length - 1].focusMin} min de estudio`) : null,
     h('div', { class: 'row gap wrap end' },
@@ -354,7 +371,9 @@ function dayTimeline(dayKey) {
     const sub = subjectOf(b.subject);
     const top = (toMin(b.start) - startMin) * PX;
     const hgt = blockMinutes(b) * PX;
-    const done = doneSession(dayKey, b.id);
+    const gi = itemFor(dayKey, b);
+    const topic = gi ? describe(gi, dayKey)?.short : '';
+    const done = doneSession(dayKey, b.id) || gi?.done;
     const live = isRunning() && run.blockId === b.id && run.date === dayKey;
     const nmin = nowMin();
     const isNow = today && toMin(b.start) <= nmin && nmin < blockEnd(b);
@@ -366,7 +385,8 @@ function dayTimeline(dayKey) {
       h('span', { class: 'tl-title' }, b.title || sub.label),
       h('span', { class: 'tl-time' }, `${b.start}–${fmtMin(blockEnd(b))}`),
       done ? h('span', { class: 'tl-done' }, icon('check', 14)) : live ? h('span', { class: 'tl-live' }, 'en curso') : null),
-    hgt > 60 ? segStrip(b, hgt - 42) : null));
+    topic && hgt > 60 ? h('div', { class: 'tl-topic' }, topic) : null,
+    hgt > 60 ? segStrip(b, hgt - (topic ? 64 : 42)) : null));
   }
   if (today) {
     const nm = nowMin();
@@ -422,12 +442,12 @@ function weekGrid(dayKey) {
     for (let m = lo; m <= hi; m += 60) body.append(h('i', { class: 'wk-line', style: { top: (m - lo) * PX + 'px' } }));
     for (const b of sortedBlocks(t)) {
       const sub = subjectOf(b.subject);
-      const done = doneSession(k, b.id);
+      const done = doneSession(k, b.id) || itemFor(k, b)?.done;
       body.append(h('button', {
         type: 'button', class: `wk-block c-${sub.color}${done ? ' done' : ''}${b.subject === 'PAU' ? ' pause' : ''}`,
         style: { top: (toMin(b.start) - lo) * PX + 'px', height: Math.max(14, blockMinutes(b) * PX) + 'px' },
-        title: `${b.title} · ${b.start}–${fmtMin(blockEnd(b))}`, onclick: () => blockSheet(k, t, b),
-      }, h('span', { class: 'wk-ic' }, icon(sub.icon, 13)), h('span', { class: 'wk-t' }, b.title || sub.label), done ? h('span', { class: 'wk-done' }, '✓') : null));
+        title: `${b.title} · ${b.start}–${fmtMin(blockEnd(b))}${itemFor(k, b) ? ' · ' + (describe(itemFor(k, b), k)?.short || '') : ''}`, onclick: () => blockSheet(k, t, b),
+      }, h('span', { class: 'wk-ic' }, icon(sub.icon, 13)), h('span', { class: 'wk-t' }, describe(itemFor(k, b), k)?.short || b.title || sub.label), done ? h('span', { class: 'wk-done' }, '✓') : null));
     }
     if (k === today) { const nm = nowMin(); if (nm >= lo && nm <= hi) body.append(h('div', { class: 'tl-now thin', style: { top: (nm - lo) * PX + 'px' } })); }
     return h('div', { class: 'wk-col' + (k === today ? ' today' : '') },
@@ -716,20 +736,26 @@ export function viewRunner(root) {
       const leaves = h('div', { class: 'rating' }, [[1, '🌱', 'Me costó'], [2, '🌿', 'Bien'], [3, '🌳', 'Muy concentrada']].map(([v, e, l]) => h('button', {
         type: 'button', class: 'rate-opt' + (rating === v ? ' on' : ''), onclick: () => { rating = v; leaves.querySelectorAll('.rate-opt').forEach((x, i) => x.classList.toggle('on', i + 1 === v)); },
       }, h('span', { class: 'emo' }, e), h('small', {}, l))));
+      const form = run.guide ? gui.resultForm(run.guide, { finished: run.completed }) : null;
       root.append(h('div', { class: 'page runner done' },
         h('div', { class: 'done-card' },
           h('div', { class: 'done-leaf' }, icon('sprout', 44)),
           h('h2', {}, run.completed ? 'Bloque terminado' : 'Bloque guardado'),
           h('p', {}, h('b', {}, run.title), ` · ${ses ? ses.focusMin : 0} min de estudio${run.mode !== 'free' && !run.completed ? ` de ${run.segments.filter((x) => segOf(x.type).focus).reduce((a, x) => a + (+x.min || 0), 0)}` : ''}`),
+          form ? form.el : null,
           h('p', { class: 'muted' }, '¿Cómo estuvo tu concentración?'), leaves, note,
           h('div', { class: 'row gap center wrap' },
             btn('Guardar y volver', {
               cls: 'primary', icon: 'check', onClick: async () => {
                 if (ses && (rating || note.value.trim())) await store.saveSession({ ...ses, id: ses.id, focus: rating || null, note: note.value.trim() });
-                clearRun(); go('#/horario');
+                if (form) await form.save({ key: run.date, blockId: run.blockId });
+                const back = run.guide ? '#/ruta' : '#/horario';
+                const exam = run.guide?.type === 'correccion' ? run.guide.exam : null;
+                clearRun(); go(back);
+                if (exam) gui.examDialog(exam);
               },
             }),
-            btn('Ir a mis tarjetas', { cls: 'ghost', icon: 'cards', onClick: () => { clearRun(); go('#/'); } })))));
+            form ? null : btn('Ir a mis tarjetas', { cls: 'ghost', icon: 'cards', onClick: () => { clearRun(); go('#/'); } })))));
       return;
     }
     const sub = subjectOf(run.subject);
@@ -749,17 +775,18 @@ export function viewRunner(root) {
     const blockLine = h('p', { class: 'run-block muted small' });
     const playBtn = h('button', { class: 'run-main', type: 'button', 'aria-label': 'Pausar o seguir', onclick: togglePause });
     const cardsBtn = h('div', { class: 'run-extra' });
+    const steps = run.guide ? gui.runnerSteps(run) : null;
     const ambBtn = iconBtn('headphones', 'Sonido ambiente', () => openAmbientPicker({ play: !run.paused && segOf(curSeg().type).focus, onChange: paintAmb }), 'amb-btn');
     const paintAmb = () => ambBtn.classList.toggle('on', ambientSettings().kind !== 'off');
     paintAmb();
-    const page = h('div', { class: `page runner seg-page` },
+    const page = h('div', { class: `page runner seg-page${run.guide ? ' guided' : ''}` },
       h('header', { class: 'bar' },
         iconBtn('back', 'Volver (el bloque sigue corriendo)', () => go('#/horario')),
-        h('div', { class: 'bar-title' }, h('span', { class: 'study-title' }, run.title), h('span', { class: 'study-mode' }, `${sub.label}${run.mode === 'free' ? ' · cronómetro libre' : run.mode === 'quick' ? ' · bloque rápido' : ''}`)),
+        h('div', { class: 'bar-title' }, h('span', { class: 'study-title' }, run.title), h('span', { class: 'study-mode' }, `${sub.label}${run.mode === 'free' ? ' · cronómetro libre' : run.mode === 'quick' ? (run.guide ? ' · Mi ruta' : ' · bloque rápido') : ''}`)),
         h('div', { class: 'bar-actions' }, ambBtn, iconBtn('stop', 'Terminar bloque', stopRun))),
       h('div', { class: 'run-center' },
         h('div', { class: 'ring-wrap' }, ring, h('div', { class: 'ring-content' }, centerIc, time, label, sublabel))),
-      cardsBtn,
+      steps ? steps.el : null, cardsBtn,
       h('div', { class: 'run-controls' },
         run.mode !== 'free' ? h('button', { class: 'run-small', type: 'button', onclick: addFive }, icon('plusFive', 20), h('span', {}, '+5 min')) : h('span', { class: 'run-small ghost-space' }),
         playBtn,
@@ -772,7 +799,7 @@ export function viewRunner(root) {
       if (!run || run.finished) { shown = modeOf(); render(); return; }
       const seg = curSeg();
       const info = segOf(seg.type);
-      page.className = `page runner seg-page seg-${seg.type}${run.paused ? ' paused' : ''}`;
+      page.className = `page runner seg-page seg-${seg.type}${run.paused ? ' paused' : ''}${run.guide ? ' guided' : ''}`;
       const rem = remainingMs();
       const total = run.mode === 'free' ? 0 : segMs(run.idx);
       ringBar.setAttribute('stroke-dashoffset', String(run.mode === 'free' ? C * (1 - ((rem / 1000) % 60) / 60) : C * (1 - Math.max(0, Math.min(1, rem / total)))));
@@ -792,6 +819,7 @@ export function viewRunner(root) {
         } else if (seg.type === 'errors') cardsBtn.append(h('p', { class: 'muted small' }, 'Anota cada error: qué fallaste, por qué y cómo se hacía bien.'));
         else if (!info.focus) cardsBtn.append(h('p', { class: 'muted small' }, 'Levántate, toma agua y mira lejos de la pantalla. 🌿'));
       }
+      if (steps) steps.paint(run.idx, elapsedCur());
       sublabel.textContent = run.paused ? 'En pausa' : run.mode === 'free' ? 'cronómetro' : `de ${fmtDuration((segMs(run.idx)) / 60000)}`;
       playBtn.innerHTML = ''; playBtn.append(icon(run.paused ? 'play' : 'pause', 30));
       if (run.mode !== 'free') {

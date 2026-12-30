@@ -11,7 +11,8 @@ import { openSearch } from './search.js';
 import { openEditor } from './editor.js';
 import { startStudy } from './study.js';
 import { plainText } from './render.js';
-import { APP_VERSION } from './config.js';
+import { APP_VERSION } from './version.js';
+import * as ruta from './guia-ui.js';
 import * as planner from './planner.js';
 
 const app = document.getElementById('app');
@@ -45,6 +46,8 @@ function route() {
     cleanup = startStudy(app, parts[1] && parts[1] !== 'all' ? parts[1] : null, params.get('mode') || 'fsrs', filter);
   }
   else if (parts[0] === 'horario') cleanup = withTopBar((main) => (parts[1] === 'ajustes' ? planner.viewScheduleSettings(main) : planner.viewHorario(main, params)));
+  else if (parts[0] === 'ruta') cleanup = withTopBar((main) => ruta.viewRuta(main, params));
+  else if (parts[0] === 'paso') cleanup = withTopBar((main) => ruta.viewPaso(main, params));
   else if (parts[0] === 'bloque') cleanup = planner.viewRunner(app);
   else if (parts[0] === 'edit' && parts[1]) cleanup = openEditor(app, { noteId: parts[1] });
   else if (parts[0] === 'new') cleanup = openEditor(app, { folderId: params.get('folder') });
@@ -88,9 +91,10 @@ function topBar() {
       icon('search', 18), h('span', {}, 'Buscar'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl K')),
     h('div', { class: 'top-actions' },
       pill.el, pomoSlot, syncChip(),
+      iconBtn('route', 'Mi ruta: qué estudiar', () => go('#/ruta'), /^#\/(ruta|paso)/.test(location.hash) ? 'on' : ''),
       iconBtn('calendar', 'Horario', () => go('#/horario'), location.hash.startsWith('#/horario') ? 'on' : ''),
       iconBtn('timer', 'Pomodoro', () => pomo.openSettings()),
-      iconBtn('palette', 'Tema', openThemes),
+      iconBtn('palette', 'Tema', openThemes, 'hide-sm'),
       iconBtn('settings', 'Ajustes y respaldo', openSettings)));
   return { el: bar, destroy: () => { if (pw) pw.destroy(); pill.destroy(); } };
 }
@@ -423,7 +427,8 @@ async function openSettings() {
       h('input', { type: 'range', min, max, step, value, oninput: (e) => { out.textContent = fmt(+e.target.value); }, onchange: (e) => onChange(+e.target.value) }));
   };
 
-  modal(h('div', { class: 'settings' },
+  const closeSet = modal(h('div', { class: 'settings' },
+    h('section', { class: 'only-sm' }, btn('Cambiar tema', { cls: 'soft', icon: 'palette', onClick: () => { closeSet(); openThemes(); } })),
     h('section', {}, h('h3', {}, 'Estudio'),
       range('Tarjetas nuevas por día', s.newPerDay, 0, 200, 5, (v) => v, (v) => store.saveSettings({ newPerDay: v })),
       range('Retención deseada', s.retention, 0.8, 0.97, 0.01, (v) => `${Math.round(v * 100)}%`, (v) => store.saveSettings({ retention: v })),

@@ -1,6 +1,6 @@
 // Service worker: la app funciona sin conexión.
 // Al publicar cambios, sube el número de versión para que todos los dispositivos se actualicen.
-const VERSION = 'hojas-v1.3.0';
+const VERSION = 'hojas-v1.4.1';
 const SHELL = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const SHELL = [
   './app.js', './audio.js', './config.js', './db.js', './editor.js', './fsrs.js',
   './heatmap.js', './icons.js', './images.js', './pomodoro.js', './render.js',
   './search.js', './store.js', './study.js', './sync.js', './ui.js', './planner.js', './ambient-ui.js', './horario-base.js',
+  './temario.js', './metodos.js', './guia.js', './guia-ui.js', './version.js',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
 ];
 const CDN = [

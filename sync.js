@@ -2,9 +2,10 @@
 // Fusión sin pérdidas: por cada registro gana el más reciente (updatedAt); los borrados viajan como lápidas.
 import * as db from './db.js';
 import { state, loadAll, notify, saveDrive, setSyncStatus, liveNotes, forgetMediaURL } from './store.js';
-import { GOOGLE_CLIENT_ID, BACKUP_FILENAME, DRIVE_SCOPE, APP_VERSION } from './config.js';
+import { GOOGLE_CLIENT_ID, BACKUP_FILENAME, DRIVE_SCOPE } from './config.js';
+import { APP_VERSION } from './version.js';
 
-const KINDS = ['folders', 'notes', 'cards', 'reviews', 'sessions'];
+const KINDS = ['folders', 'notes', 'cards', 'reviews', 'sessions', 'topics'];
 
 // ───────── base64 ─────────
 const b64cache = new Map();
@@ -40,6 +41,7 @@ export async function exportData() {
     cards: [...state.cards.values()],
     reviews: [...state.reviews.values()],
     sessions: [...state.sessions.values()],
+    topics: [...state.topics.values()],
     settings: state.settings,
     media: mediaOut,
   };

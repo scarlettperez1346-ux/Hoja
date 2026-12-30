@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS = {
   seenGestureHint: false,
   ambient: { kind: 'off', volume: 0.45 },
   schedule: null,
+  guideFriday: true,
   updatedAt: 0,
 };
 
@@ -29,6 +30,7 @@ export const state = {
   cards: new Map(),
   reviews: new Map(),
   sessions: new Map(),
+  topics: new Map(),
   settings: structuredClone(DEFAULT_SETTINGS),
   drive: { key: 'drive', connected: false, email: null, fileId: null, lastSync: null, remoteModified: null },
   sync: { status: 'idle', message: '' },
@@ -44,11 +46,12 @@ function changed() { notify(); if (localChangeHook) localChangeHook(); }
 
 // ───────── carga ─────────
 export async function loadAll() {
-  const [folders, notes, cards, reviews, settings, drive, sessions] = await Promise.all([
+  const [folders, notes, cards, reviews, settings, drive, sessions, topics] = await Promise.all([
     db.getAll('folders'), db.getAll('notes'), db.getAll('cards'), db.getAll('reviews'),
-    db.get('meta', 'settings'), db.get('meta', 'drive'), db.getAll('sessions'),
+    db.get('meta', 'settings'), db.get('meta', 'drive'), db.getAll('sessions'), db.getAll('topics'),
   ]);
   state.sessions = new Map(sessions.map((x) => [x.id, x]));
+  state.topics = new Map(topics.map((x) => [x.id, x]));
   state.folders = new Map(folders.map((x) => [x.id, x]));
   state.notes = new Map(notes.map((x) => [x.id, x]));
   state.cards = new Map(cards.map((x) => [x.id, x]));
@@ -333,6 +336,15 @@ export async function saveSession(s) {
   const rec = { id: uid(), createdAt: now, ...s, updatedAt: now };
   state.sessions.set(rec.id, rec);
   await db.put('sessions', rec);
+  changed();
+  return rec;
+}
+
+/** Avance de Mi ruta: temas, bloques registrados y resultados de ensayos. */
+export async function saveTopic(t) {
+  const rec = { ...t, deleted: !!t.deleted, updatedAt: Date.now() };
+  state.topics.set(rec.id, rec);
+  await db.put('topics', rec);
   changed();
   return rec;
 }
