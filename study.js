@@ -8,6 +8,7 @@ import * as pomo from './pomodoro.js';
 import { stats, encouragement } from './heatmap.js';
 import { openAmbientPicker } from './ambient-ui.js';
 import * as planner from './planner.js';
+import * as ap from './apariencia.js';
 
 const RATINGS = [
   { g: 1, label: 'Otra vez', key: '1', cls: 'again' },
@@ -91,6 +92,7 @@ export function startStudy(root, folderId, mode = 'fsrs', filter = null) {
     progressBar, progress, stage, answerBar, hint);
   root.innerHTML = '';
   root.append(page);
+  if (ap.look().fondoEstudio === 'estanque') { const fondo = h('div', { class: 'pond-fondo', 'aria-hidden': 'true' }); root.prepend(fondo); ap.ponerEstanque(fondo, 'estudio'); }
 
   let current = null; // { card, note, flipped, el, shownAt }
   const history = [];
@@ -126,9 +128,11 @@ export function startStudy(root, folderId, mode = 'fsrs', filter = null) {
     const flipper = h('div', { class: 'card3d' }, front, back);
     const mover = h('div', { class: 'card-mover enter-' + dir }, flipper);
     if (!free && card.state === 'new') flipper.append(h('span', { class: 'badge-new' }, 'nueva'));
+    const carp = store.state.folders.get(card.folderId);
+    if (carp && ap.look().iconoTarjeta) front.append(h('span', { class: `face-ic c-${carp.color || 'sage'}`, 'aria-hidden': 'true' }, icon(carp.icon || 'leaf', 54)));
     front.append(h('span', { class: 'badge-star', 'aria-hidden': 'true' }, '★'));
     back.append(h('span', { class: 'badge-star', 'aria-hidden': 'true' }, '★'));
-    if (note.tags?.length) front.append(h('div', { class: 'face-tags' }, note.tags.slice(0, 4).map((t) => h('span', {}, '#' + t))));
+    if (note.tags?.length) front.append(h('div', { class: 'face-tags' }, note.tags.slice(0, 4).map((t) => h('span', {}, ap.etiqueta(t)))));
     stage.innerHTML = '';
     stage.append(mover);
     await Promise.all([hydrate(front), hydrate(back)]);
@@ -274,7 +278,7 @@ export function startStudy(root, folderId, mode = 'fsrs', filter = null) {
     progressBar.firstChild.style.width = '100%';
     const nothing = !done.count;
     stage.append(h('div', { class: 'done-card' },
-      h('div', { class: 'done-leaf' }, icon(nothing ? 'sun' : 'sprout', 44)),
+      ap.bannerFin(nothing ? 'sun' : 'sprout'),
       h('h2', {}, nothing ? (total0 ? 'Todo listo por ahora' : 'Nada pendiente aquí') : 'Sesión terminada'),
       nothing
         ? h('p', {}, free ? (filterLabel ? `No hay tarjetas con ${filterLabel} aquí.` : 'Esta carpeta aún no tiene tarjetas.') : `No hay tarjetas ${filterLabel ? `con ${filterLabel} ` : ''}para hoy. Puedes usar el repaso libre o descansar con tranquilidad.`)

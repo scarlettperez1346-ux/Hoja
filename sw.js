@@ -1,6 +1,6 @@
 // Service worker: la app funciona sin conexión.
 // Al publicar cambios, sube el número de versión para que todos los dispositivos se actualicen.
-const VERSION = 'hojas-v1.4.1';
+const VERSION = 'hojas-v1.5.0';
 const SHELL = [
   './',
   './index.html',
@@ -9,7 +9,7 @@ const SHELL = [
   './app.js', './audio.js', './config.js', './db.js', './editor.js', './fsrs.js',
   './heatmap.js', './icons.js', './images.js', './pomodoro.js', './render.js',
   './search.js', './store.js', './study.js', './sync.js', './ui.js', './planner.js', './ambient-ui.js', './horario-base.js',
-  './temario.js', './metodos.js', './guia.js', './guia-ui.js', './version.js',
+  './temario.js', './metodos.js', './guia.js', './guia-ui.js', './version.js', './estanque.js', './iconos.js', './apariencia.js', './personalizar.js',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
 ];
 const CDN = [
@@ -21,7 +21,7 @@ const RUNTIME_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstati
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(VERSION);
-    await cache.addAll(SHELL);
+    await cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))); // siempre la versión recién publicada, completa
     await Promise.all(CDN.map((u) => cache.add(new Request(u, { mode: 'cors' })).catch(() => {})));
     await self.skipWaiting();
   })());
@@ -73,7 +73,8 @@ self.addEventListener('fetch', (event) => {
 async function staleWhileRevalidate(req) {
   const cache = await caches.open(VERSION);
   const cached = await cache.match(req, { ignoreVary: true });
-  const network = fetch(req).then((res) => {
+  const propio = new URL(req.url).origin === self.location.origin;
+  const network = fetch(propio ? new Request(req.url, { cache: 'no-cache' }) : req).then((res) => {
     if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
     return res;
   }).catch(() => null);

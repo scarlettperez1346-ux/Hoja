@@ -1,5 +1,6 @@
 // Horario: cronograma por día y por semana, editor de bloques y temporizador por segmentos.
 import { h, icon, btn, iconBtn, modal, toast, confirmDialog, menu } from './ui.js';
+import * as ap from './apariencia.js';
 import * as store from './store.js';
 import { state } from './store.js';
 import * as audio from './audio.js';
@@ -739,7 +740,7 @@ export function viewRunner(root) {
       const form = run.guide ? gui.resultForm(run.guide, { finished: run.completed }) : null;
       root.append(h('div', { class: 'page runner done' },
         h('div', { class: 'done-card' },
-          h('div', { class: 'done-leaf' }, icon('sprout', 44)),
+          ap.bannerFin('sprout'),
           h('h2', {}, run.completed ? 'Bloque terminado' : 'Bloque guardado'),
           h('p', {}, h('b', {}, run.title), ` · ${ses ? ses.focusMin : 0} min de estudio${run.mode !== 'free' && !run.completed ? ` de ${run.segments.filter((x) => segOf(x.type).focus).reduce((a, x) => a + (+x.min || 0), 0)}` : ''}`),
           form ? form.el : null,
@@ -766,6 +767,7 @@ export function viewRunner(root) {
     ringBar.setAttribute('cx', '120'); ringBar.setAttribute('cy', '120'); ringBar.setAttribute('r', String(R));
     ringBar.setAttribute('class', 'bar'); ringBar.setAttribute('stroke-dasharray', String(C)); ringBar.setAttribute('transform', 'rotate(-90 120 120)');
     ring.append(ringBar);
+    const enAgua = ap.look().enReloj; const pondBox = h('div', { class: 'pond-reloj pond-frame' });
     const centerIc = h('span', { class: 'rc-ic' });
     const time = h('div', { class: 'rc-time' });
     const label = h('div', { class: 'rc-label' });
@@ -785,7 +787,7 @@ export function viewRunner(root) {
         h('div', { class: 'bar-title' }, h('span', { class: 'study-title' }, run.title), h('span', { class: 'study-mode' }, `${sub.label}${run.mode === 'free' ? ' · cronómetro libre' : run.mode === 'quick' ? (run.guide ? ' · Mi ruta' : ' · bloque rápido') : ''}`)),
         h('div', { class: 'bar-actions' }, ambBtn, iconBtn('stop', 'Terminar bloque', stopRun))),
       h('div', { class: 'run-center' },
-        h('div', { class: 'ring-wrap' }, ring, h('div', { class: 'ring-content' }, centerIc, time, label, sublabel))),
+        h('div', { class: 'ring-wrap' + (enAgua ? ' con-agua' : '') }, enAgua ? pondBox : null, ring, h('div', { class: 'ring-content' }, centerIc, time, label, sublabel))),
       steps ? steps.el : null, cardsBtn,
       h('div', { class: 'run-controls' },
         run.mode !== 'free' ? h('button', { class: 'run-small', type: 'button', onclick: addFive }, icon('plusFive', 20), h('span', {}, '+5 min')) : h('span', { class: 'run-small ghost-space' }),
@@ -793,6 +795,8 @@ export function viewRunner(root) {
         run.mode !== 'free' ? h('button', { class: 'run-small', type: 'button', onclick: skip }, icon('skip', 20), h('span', {}, 'Saltar')) : h('button', { class: 'run-small', type: 'button', onclick: stopRun }, icon('stop', 20), h('span', {}, 'Terminar'))),
       run.mode !== 'free' ? strip : null, nextLine, blockLine);
     root.append(page);
+    const est = enAgua ? ap.ponerEstanque(pondBox, 'reloj', { evitar: () => { const b = pondBox.getBoundingClientRect(); return { left: b.left + b.width * .22, top: b.top + b.height * .24, width: b.width * .56, height: b.height * .5 }; }, flores: 0 }) : null;
+    let florAnt = -1;
 
     let lastIdx = -1;
     const paint = () => {
@@ -822,6 +826,7 @@ export function viewRunner(root) {
       if (steps) steps.paint(run.idx, elapsedCur());
       sublabel.textContent = run.paused ? 'En pausa' : run.mode === 'free' ? 'cronómetro' : `de ${fmtDuration((segMs(run.idx)) / 60000)}`;
       playBtn.innerHTML = ''; playBtn.append(icon(run.paused ? 'play' : 'pause', 30));
+      if (est) { const av = run.mode === 'free' ? Math.min(1, rem / 3600000) : Math.min(1, (run.segments.slice(0, run.idx).reduce((a, _, i) => a + segMs(i), 0) + elapsedCur()) / Math.max(1, run.segments.reduce((a, _, i) => a + segMs(i), 0))); const fl = Math.round(av * 60) / 20; if (fl !== florAnt) { florAnt = fl; setTimeout(() => { if (pondBox.isConnected) est.ajustar({ flores: fl }); }, 90); } }
       if (run.mode !== 'free') {
         const doneMs = run.segments.slice(0, run.idx).reduce((a, _, i) => a + segMs(i), 0) + elapsedCur();
         const totalMs = run.segments.reduce((a, _, i) => a + segMs(i), 0);

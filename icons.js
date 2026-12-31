@@ -1,3 +1,4 @@
+import { ICONOS } from './iconos.js';
 // Íconos de línea (24×24, trazo redondeado). Sin dependencias externas.
 const P = {
   // interfaz
@@ -54,6 +55,14 @@ const P = {
   filter: '<path d="M4 5h16l-6 8v5l-4 2v-7z"/>',
   starFill: '<path fill="currentColor" d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  brush: '<path d="M14 4l6 6-8 8-6-6z" fill="currentColor" fill-opacity=".18"/><path d="M14 4l6 6-8 8-6-6zM8 14l-3 3a2.1 2.1 0 0 0 3 3l3-3"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  // estanque
+  koi: '<path d="M3 5.500c1.500 2.600 3.400 3.700 5.300 4.200C11 7 15.500 6.500 19.500 9.500c1 .8 1.600 1.700 1.900 2.500-.3.800-.9 1.700-1.900 2.500-4 3-8.500 2.500-11.200-.2-1.900.5-3.800 1.600-5.300 4.200.2-2.700.9-4.900 2.200-6.500C3.900 10.400 3.200 8.200 3 5.500z" fill="currentColor" fill-opacity=".2"/><path d="M12.500 7.200c.6-1.800 1.900-2.900 3.800-3.200-.2 1.500-.1 2.700.3 3.700M12.500 16.800c.6 1.800 1.900 2.900 3.800 3.200-.2-1.500-.1-2.700.3-3.700M15 9.800q1.300 2.200 0 4.400"/><circle cx="18.200" cy="11.300" r=".6" fill="currentColor"/>',
+  nenufar: '<path d="M12 12.500L20.500 9A9 9 0 1 0 21 13z" fill="currentColor" fill-opacity=".2"/><path d="M12 12.500L6.500 7M12 12.500l-8 2M12 12.500l-3 7M12 12.500l4 6.500M12 12.500l1-9"/>',
+  loto: '<path d="M12 5c2.600 2.600 3.500 5.200 3.500 7.500S14.300 17 12 18.500C9.700 17 8.500 14.800 8.500 12.500S9.400 7.600 12 5z" fill="currentColor" fill-opacity=".2"/><path d="M8.600 10.500C7 9.600 5.400 9.300 3.500 9.500c.2 4.500 3.500 8.300 8.500 9 5-.7 8.300-4.500 8.500-9-1.900-.2-3.500.1-5.100 1M5 21h14"/>',
+  gota: '<path d="M12 3c2.200 2.800 3.500 4.800 3.500 6.700a3.500 3.500 0 0 1-7 0C8.500 7.800 9.800 5.800 12 3z" fill="currentColor" fill-opacity=".2"/><ellipse cx="12" cy="17" rx="4" ry="1.500"/><path d="M5.500 15.600C4 16.200 3 17 3 17.900 3 20 7 21.500 12 21.500s9-1.500 9-3.600c0-.9-1-1.700-2.500-2.300"/>',
+  estanque: '<path d="M3 11c1.500-1.500 3-1.500 4.500 0s3 1.500 4.500 0 3-1.500 4.500 0 3 1.500 4.500 0M3 16c1.500-1.500 3-1.500 4.500 0s3 1.500 4.500 0 3-1.500 4.500 0 3 1.500 4.500 0"/><path d="M12 7.500c-2.200-.3-3.600-1.600-4-3.900 1.600-.1 2.900.5 4 1.700 1.100-1.200 2.400-1.800 4-1.700-.4 2.300-1.800 3.600-4 3.900z" fill="currentColor" fill-opacity=".2"/>',
   // íconos de carpeta
   leaf: '<path d="M5 19c0-8.5 6-14 15-14 0 9-5.5 15-14 15"/><path d="M5 19l8-8"/>',
   book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
@@ -79,6 +88,9 @@ export const FOLDER_ICONS = ['leaf', 'sprout', 'book', 'flask', 'atom', 'dna', '
   'globe', 'language', 'star', 'music', 'code', 'sun', 'mountain', 'pencil'];
 
 export function svg(name, size = 20) {
-  const body = P[name] || P.leaf;
+  const n = String(name || '');
+  if (n.startsWith('e:')) return `<span class="ic emo-ic" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .86)}px" aria-hidden="true">${n.slice(2, 26).replace(/[&<>"]/g, '')}</span>`;
+  if (n.startsWith('ph-') && ICONOS[n.slice(3)]) return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${ICONOS[n.slice(3)]}</svg>`;
+  const body = P[n] || P.leaf;
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
