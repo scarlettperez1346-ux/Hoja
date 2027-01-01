@@ -55,6 +55,7 @@ const P = {
   filter: '<path d="M4 5h16l-6 8v5l-4 2v-7z"/>',
   starFill: '<path fill="currentColor" d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  layers: '<path d="M12 4l8.500 4.500L12 13 3.500 8.500z" fill="currentColor" fill-opacity=".18"/><path d="M12 4l8.500 4.500L12 13 3.500 8.500zM4 12.500l8 4.300 8-4.300M4 16.500l8 4.300 8-4.300"/>',
   brush: '<path d="M14 4l6 6-8 8-6-6z" fill="currentColor" fill-opacity=".18"/><path d="M14 4l6 6-8 8-6-6zM8 14l-3 3a2.1 2.1 0 0 0 3 3l3-3"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   // estanque

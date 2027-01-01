@@ -29,6 +29,7 @@ export function verPersonalizar(root, params) {
       h('div', { class: 'panel stack' }, h('h2', {}, 'Tus tarjetas'), campo('Papel', h('div', { class: 'papel-grid' }, Object.entries(ap.PAPELES).map(([k, t]) => h('button', { type: 'button', class: 'papel' + (l.papel === k ? ' on' : ''), 'aria-pressed': String(l.papel === k), onclick: () => set({ papel: k }) }, h('span', { class: 'papel-m p-' + k }, 'Aa'), h('small', {}, t))))),
         interruptor('Mostrar el ícono de la carpeta en la esquina', l.iconoTarjeta, (v) => set({ iconoTarjeta: v })),
         campo('Fondo mientras estudias', opciones({ liso: 'Liso', hojas: 'Con hojas', estanque: 'Estanque tenue' }, l.fondoEstudio, (k) => set({ fondoEstudio: k })), h('small', { class: 'muted' }, 'Liso es lo que menos distrae y menos cansa.'))),
+      h('div', { class: 'panel stack' }, h('h2', {}, 'Tus carpetas'), campo('Color de la barra', opciones(ap.BARRAS, l.barra, (k) => set({ barra: k }))), h('small', { class: 'muted' }, 'El color de cada carpeta se cambia en la pestaña Íconos, o con los tres puntos de la carpeta.')),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Tu saludo'), h('label', { class: 'field' }, h('span', { class: 'label' }, '¿Cómo quieres que te salude?'), h('input', { class: 'input', maxlength: 24, placeholder: 'Tu nombre o apodo', value: l.nombre, onchange: (e) => set({ nombre: e.target.value.trim() }) })),
         interruptor('Mostrar una frase cada día', l.frases, (v) => set({ frases: v }))),
     ],

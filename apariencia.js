@@ -22,6 +22,7 @@ export const DECOR = { auto: 'Según la estación', loto: 'Verano: hojitas verde
 export const RITMOS = { quieto: 'Quieto', lento: 'Muy lento', suave: 'Suave', vivo: 'Más vivo' };
 export const FOLLAJES = { helecho: 'Helecho', bambu: 'Bambú', olivo: 'Olivo', ginkgo: 'Ginkgo', nada: 'Sin hojas' };
 export const PAPELES = { lisa: 'Lisa', cuadros: 'Cuadriculada', puntos: 'Con puntos', lineas: 'Con líneas', hoja: 'Con hojas' };
+export const BARRAS = { icono: 'Solo el ícono', suave: 'Barra suave', fuerte: 'Barra intensa' };
 export const LETRAS = { nunito: 'Redondeada', atkinson: 'Muy legible', lexend: 'Amplia' };
 const LETRA_CSS = { nunito: "'Nunito'", atkinson: "'Atkinson Hyperlegible'", lexend: "'Lexend'" };
 
@@ -29,7 +30,7 @@ export const LOOK0 = {
   estanque: true, agua: 'auto', decor: 'auto', ritmo: 'suave', koi: null, nombres: {},
   follaje: 'helecho', papel: 'lisa', letra: 'nunito', tam: 1, calido: 'no', calidoN: 0.2,
   nocheAuto: false, temaNoche: 'noche', nombre: '', frases: true, marca: 'leaf',
-  fondoEstudio: 'liso', enReloj: true, iconoTarjeta: true, mat: {}, segs: {}, tags: {},
+  fondoEstudio: 'liso', enReloj: true, iconoTarjeta: true, barra: 'suave', mat: {}, segs: {}, tags: {},
 };
 export const look = () => ({ ...LOOK0, ...(state.settings.look || {}) });
 export const saveLook = (patch) => store.saveSettings({ look: { ...look(), ...patch } });
@@ -54,11 +55,21 @@ function follaje(tipo) {
 // ───────── aplicar ─────────
 const MAT0 = SUBJECTS.map((s) => ({ ...s })); const SEG0 = Object.fromEntries(Object.entries(SEGMENTS).map(([k, v]) => [k, v.icon]));
 let firma = '';
+// Colores a gusto: se guardan como «xRRGGBB» y su estilo se crea al vuelo.
+const propios = new Set();
+export function colorPropio(id) {
+  if (!/^x[0-9A-F]{6}$/.test(id || '') || propios.has(id)) return; propios.add(id);
+  let st = document.getElementById('colores-propios'); if (!st) { st = h('style', { id: 'colores-propios' }); document.head.append(st); }
+  const n = [1, 3, 5].map((i) => parseInt(id.slice(i, i + 2), 16)); const luz = (n[0] * .3 + n[1] * .59 + n[2] * .11) / 255; const c = '#' + id.slice(1);
+  st.textContent += `.c-${id}{--fc:${luz > .55 ? `color-mix(in srgb, ${c} ${Math.round(100 - (luz - .45) * 90)}%, #1d1a18)` : c};--fcb:color-mix(in srgb, ${c} ${luz > .55 ? 42 : 22}%, var(--card))}[data-oscuro='1'] .c-${id}{--fc:color-mix(in srgb, ${c} ${luz < .5 ? 55 : 85}%, #fff);--fcb:color-mix(in srgb, ${c} 30%, var(--card))}`;
+}
+function coloresEnUso() { for (const f of store.liveFolders()) colorPropio(f.color); const l = look(); for (const x of [...Object.values(l.mat), ...Object.values(l.tags)]) colorPropio(x?.color); for (const t of state.settings.schedule?.templates || []) colorPropio(t.color); }
 export function aplicar() {
+  coloresEnUso();
   const l = look(), t = temaActual(), de = document.documentElement;
   const calido = l.calido === 'siempre' || (l.calido === 'noche' && deNoche()) ? l.calidoN : 0;
   const nf = JSON.stringify([l, t.id, calido, aguaActual(), decorActual()]); if (nf === firma) return; firma = nf;
-  de.dataset.theme = t.id; de.dataset.oscuro = t.dark ? '1' : ''; de.dataset.papel = l.papel; de.dataset.fondo = l.fondoEstudio; de.dataset.follaje = l.follaje; de.dataset.agua = AGUAS[aguaActual()].oscuro ? 'oscura' : 'clara';
+  de.dataset.theme = t.id; de.dataset.oscuro = t.dark ? '1' : ''; de.dataset.papel = l.papel; de.dataset.fondo = l.fondoEstudio; de.dataset.follaje = l.follaje; de.dataset.barra = l.barra; de.dataset.agua = AGUAS[aguaActual()].oscuro ? 'oscura' : 'clara';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.meta);
   de.style.setProperty('--font', `${LETRA_CSS[l.letra] || LETRA_CSS.nunito}, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`);
   de.style.fontSize = `${Math.round(16 * l.tam * 100) / 100}px`;
@@ -125,7 +136,16 @@ export function selectorIcono({ valor, color = 'sage', alElegir }) {
   pinta();
   return { el: h('div', { class: 'picker-box' }, h('div', { class: 'row gap' }, busca, emoji), chips, grid), color(c) { col = c; pinta(); } };
 }
-export function swatches(actual, alElegir) { const box = h('div', { class: 'swatches' }, store.FOLDER_COLORS.map((c) => h('button', { type: 'button', class: `swatch c-${c}${c === actual ? ' on' : ''}`, 'aria-label': c, onclick: (e) => { box.querySelectorAll('.swatch').forEach((s) => s.classList.remove('on')); e.currentTarget.classList.add('on'); alElegir(c); } }))); return box; }
+export function swatches(actual, alElegir) {
+  const box = h('div', { class: 'swatches' });
+  const elegir = (c) => { colorPropio(c); pinta(c); alElegir(c); };
+  const pinta = (v) => {
+    box.innerHTML = ''; store.FOLDER_COLORS.forEach((c) => box.append(h('button', { type: 'button', class: `swatch c-${c}${c === v ? ' on' : ''}`, 'aria-label': c, 'aria-pressed': String(c === v), onclick: () => elegir(c) })));
+    const mio = /^x/.test(v || ''); if (mio) colorPropio(v);
+    box.append(h('label', { class: `swatch otro${mio ? ` on c-${v}` : ''}`, title: 'Otro color' }, icon('plus', 15), h('input', { type: 'color', value: mio ? '#' + v.slice(1) : '#E38AA3', 'aria-label': 'Elegir otro color', onchange: (e) => elegir('x' + e.target.value.slice(1).toUpperCase()) })));
+  };
+  pinta(actual); return box;
+}
 /** Ventana para cambiar ícono (y color) de una materia, etiqueta, etc. */
 export function dialogoIcono({ titulo, valor, color, conColor = true, alGuardar, alQuitar }) {
   let v = valor, c = color || 'sage'; const muestra = h('span', { class: `f-ic big c-${c}` }, icon(v, 32));

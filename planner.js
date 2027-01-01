@@ -642,7 +642,7 @@ export function viewScheduleSettings(container) {
       const total = blocks.reduce((a, b) => a + focusMinutes(b), 0);
       const menuBtn = iconBtn('more', 'Opciones de la plantilla', (e) => menu(e.currentTarget, [
         { label: 'Duplicar', icon: 'copy', onClick: () => save((ns) => { const c = clone(t); c.id = 't' + store.uid().slice(0, 6); c.name = t.name + ' (copia)'; c.blocks.forEach((x) => { x.id = 'b' + store.uid().slice(0, 8); }); ns.templates.push(c); }) },
-        { label: 'Cambiar color', icon: 'palette', onClick: () => save((ns) => { const x = tplById(t.id, ns); x.color = TPL_COLORS[(TPL_COLORS.indexOf(x.color) + 1) % TPL_COLORS.length]; }) },
+        { label: 'Cambiar color', icon: 'palette', onClick: () => { const cerrar = modal(ap.swatches(t.color, (c) => { save((ns) => { tplById(t.id, ns).color = c; }); setTimeout(() => cerrar(), 250); }), { title: t.name }); } },
         s.templates.length > 1 ? { label: 'Eliminar', icon: 'trash', danger: true, onClick: async () => { if (await confirmDialog(`¿Eliminar la plantilla «${t.name}»? Los días que la usaban quedarán como descanso.`, { ok: 'Eliminar', danger: true })) save((ns) => { ns.templates = ns.templates.filter((x) => x.id !== t.id); }); } } : null,
       ]));
       return h('section', { class: `panel tpl-card c-${t.color}` },
@@ -751,7 +751,7 @@ export function viewRunner(root) {
                 if (ses && (rating || note.value.trim())) await store.saveSession({ ...ses, id: ses.id, focus: rating || null, note: note.value.trim() });
                 if (form) await form.save({ key: run.date, blockId: run.blockId });
                 const back = run.guide ? '#/ruta' : '#/horario';
-                const exam = run.guide?.type === 'correccion' ? run.guide.exam : null;
+                const exam = run.guide?.type === 'correccion' || (run.guide?.type === 'ensayo' && run.guide.exam?.dentro) ? run.guide.exam : null;
                 clearRun(); go(back);
                 if (exam) gui.examDialog(exam);
               },

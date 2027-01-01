@@ -5,6 +5,8 @@ import { state } from './store.js';
 import * as g from './guia.js';
 import { TOPICS, topicById, topicsOf, GUIDE_SUBJECTS, KIND_LABEL } from './temario.js';
 import { METHODS } from './metodos.js';
+import { tabMes, NOMBRE } from './mes.js';
+import * as pt from './puntajes.js';
 import * as planner from './planner.js';
 import { subjectOf, toMin, fmtMin, blockEnd, blockMinutes, fmtDuration, PRESETS } from './horario-base.js';
 
@@ -231,16 +233,17 @@ function pickDialog(key, block) {
 }
 
 // ───────── Mi ruta ─────────
-const TABS = [['hoy', 'Hoy'], ['semana', 'Semana'], ['temario', 'Temario'], ['ensayos', 'Ensayos']];
+const TABS = [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['temario', 'Temario'], ['ensayos', 'Ensayos']];
 
 export function viewRuta(root, params) {
   let tab = params.get('v') || 'hoy';
   let monday = params.get('s') || g.mondayKey(store.dayKey());
-  let day = store.dayKey();
+  let day = params.get('d') || store.dayKey();
+  const mesSt = { mes: params.get('m'), dia: null };
   const open = new Set(JSON.parse(localStorage.getItem('hojas.rutaOpen') || '["M1"]'));
   const render = () => {
     root.innerHTML = '';
-    const body = tab === 'hoy' ? tabHoy(day, (k) => { day = k; render(); }) : tab === 'semana' ? tabSemana(monday, (m) => { monday = m; render(); }) : tab === 'temario' ? tabTemario(open, render) : tabEnsayos();
+    const body = tab === 'hoy' ? tabHoy(day, (k) => { day = k; render(); }) : tab === 'semana' ? tabSemana(monday, (m) => { monday = m; render(); }) : tab === 'mes' ? tabMes(mesSt, () => { const y = window.scrollY; render(); window.scrollTo(0, y); }) : tab === 'temario' ? tabTemario(open, render) : tabEnsayos();
     root.append(h('div', { class: 'page ruta' },
       h('div', { class: 'ruta-top' }, h('p', { class: 'eyebrow' }, 'Mi ruta'),
         h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([id, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === id), class: tab === id ? 'on' : '', onclick: () => { tab = id; history.replaceState(null, '', `#/ruta?v=${id}`); render(); } }, l)))),
@@ -310,7 +313,7 @@ function tabSemana(monday, setMonday) {
           es.map((e) => h('button', { type: 'button', class: 'wk-ses' + (e.done ? ' done' : ''), onclick: () => go(temaHash(e.t, e.x.n)) }, h('span', { class: 'wk-d' }, e.done ? icon('check', 14) : DOW_S[g.weekday(e.key)]), h('span', { class: 'grow' }, e.x.title))))));
     })) : h('section', { class: 'panel' }, h('div', { class: 'empty' }, icon('mountain', 36), h('p', {}, monday < cur ? 'No hay temas registrados esa semana.' : 'Sin temas nuevos: semana de práctica, repaso y ensayos.'))),
     w.exams.length || w.reviews ? h('section', { class: 'panel wk-extra' },
-      w.exams.map((e) => h('p', {}, h('span', { class: 'f-ic c-honey' }, icon('timer', 16)), h('span', { class: 'grow' }, h('b', {}, e.exam.title), h('small', {}, `${cap(DOW[g.weekday(e.key)])}${e.exam.goal ? ` · meta orientativa ${e.exam.goal}` : ''}${e.result ? ` · ${e.result.ok} de ${e.result.of} buenas` : ''}`)))),
+      w.exams.map((e) => h('p', {}, h('span', { class: 'f-ic c-honey' }, icon('timer', 16)), h('span', { class: 'grow' }, h('b', {}, e.exam.title), h('small', {}, `${cap(DOW[g.weekday(e.key)])}${e.result ? ` · ${e.result.ok} de ${e.result.of} buenas` : ` · ${g.examGoal(e.exam).txt}`}`)))),
       w.reviews ? h('p', {}, h('span', { class: 'f-ic c-lavender' }, icon('pencil', 16)), h('span', { class: 'grow' }, h('b', {}, `${w.reviews} bloques de práctica y repaso`), h('small', {}, state.settings.guideFriday !== false ? 'El viernes se repasa lo visto. Los repasos a 3, 7 y 21 días salen solos.' : 'Los repasos a 3, 7 y 21 días salen solos.'))) : null) : null,
     h('label', { class: 'field check ruta-check' }, h('input', { type: 'checkbox', checked: state.settings.guideFriday !== false, onchange: (e) => store.saveSettings({ guideFriday: e.target.checked }) }), h('span', {}, 'Viernes de repaso (sin temas nuevos)')));
 }
@@ -365,46 +368,91 @@ function topicMenu(anchor, t) {
 
 // ───────── Ensayos ─────────
 export function examDialog(exam, after) {
-  const prev = state.topics.get('ens-' + exam.date);
-  const of = h('input', { class: 'input', type: 'number', min: 1, max: 200, inputmode: 'numeric', value: prev?.of || g.examTotal(exam) });
-  const ok = h('input', { class: 'input', type: 'number', min: 0, max: 200, inputmode: 'numeric', value: prev?.ok ?? '' });
-  const pts = h('input', { class: 'input', type: 'number', min: 100, max: 1000, inputmode: 'numeric', placeholder: 'Opcional', value: prev?.points ?? '' });
-  const cs = {}; const err = h('p', { class: 'note-warn', hidden: true });
-  const inputs = g.CAUSES.map(([id, l]) => { cs[id] = h('input', { class: 'input', type: 'number', min: 0, max: 200, inputmode: 'numeric', value: prev?.causes?.[id] ?? '', placeholder: '0' }); return h('label', { class: 'field' }, h('span', { class: 'label' }, l), cs[id]); });
+  const prev = g.resultOf(exam); const num = (v, extra = {}) => h('input', { class: 'input', type: 'number', min: 0, max: 200, inputmode: 'numeric', value: v ?? '', ...extra });
+  const of = num(prev?.of || g.examTotal(exam), { min: 1 }); const ok = num(prev?.ok); const pts = num(prev?.points, { min: 100, max: 1000, placeholder: 'Opcional' });
+  const cs = {}; const es = {}; const err = h('p', { class: 'note-warn', hidden: true }); const calc = h('p', { class: 'ex-calc' });
+  const grupo = (titulo, lista, mapa, val) => h('div', { class: 'field' }, h('span', { class: 'label' }, titulo), h('div', { class: 'grid4' }, lista.map(([id, l]) => { mapa[id] = num(val?.[id], { placeholder: '0' }); return h('label', { class: 'field' }, h('span', { class: 'label' }, l), mapa[id]); })));
+  const ver = () => { const a = parseInt(ok.value, 10), b = parseInt(of.value, 10); calc.textContent = a >= 0 && b > 0 && a <= b ? (exam.mini ? `${Math.round((a / b) * 100)}% de buenas en lo que ya viste` : `Serían cerca de ${pt.puntaje(exam.s, a, b)} puntos`) : ''; };
+  ok.addEventListener('input', ver); of.addEventListener('input', ver); ver();
+  const leer = (m) => { const o = {}; for (const k of Object.keys(m)) { const v = parseInt(m[k].value, 10); if (v > 0) o[k] = v; } return o; };
   const close = modal(h('div', { class: 'stack' },
     h('p', { class: 'muted', style: { margin: 0 } }, exam.title, exam.s === 'M1' && !exam.mini ? '. Desde la Admisión 2028, M1 tiene 55 preguntas. Si tu ensayo trae 65, cambia el total.' : ''),
-    h('div', { class: 'grid3' }, h('label', { class: 'field' }, h('span', { class: 'label' }, 'Buenas'), ok), h('label', { class: 'field' }, h('span', { class: 'label' }, 'De un total de'), of), h('label', { class: 'field' }, h('span', { class: 'label' }, 'Puntaje'), pts)),
-    h('div', { class: 'field' }, h('span', { class: 'label' }, '¿Cuántas malas fueron por…?'), h('div', { class: 'grid4' }, inputs)), err,
+    h('div', { class: 'grid3' }, h('label', { class: 'field' }, h('span', { class: 'label' }, 'Buenas'), ok), h('label', { class: 'field' }, h('span', { class: 'label' }, 'De un total de'), of), exam.mini ? null : h('label', { class: 'field' }, h('span', { class: 'label' }, 'Puntaje que te dio'), pts)), calc,
+    grupo('¿Cuántas malas fueron por…?', g.CAUSES, cs, prev?.causes), grupo('¿Y de qué parte?', g.AXES[pt.grupo(exam.s)].map((x) => [x, x]), es, prev?.ejes), err,
     btn('Guardar', { cls: 'primary wide', icon: 'check', onClick: async () => {
       const a = parseInt(ok.value, 10); const b = parseInt(of.value, 10);
       if (!(a >= 0) || !(b > 0) || a > b) { err.hidden = false; err.textContent = 'Revisa tus buenas: tienen que ser un número entre 0 y el total.'; return; }
-      const causes = {}; for (const k of Object.keys(cs)) { const v = parseInt(cs[k].value, 10); if (v > 0) causes[k] = v; }
-      await g.saveExam(exam, { ok: a, of: b, points: parseInt(pts.value, 10) || null, causes });
+      await g.saveExam(exam, { ok: a, of: b, points: parseInt(pts.value, 10) || null, causes: leer(cs), ejes: leer(es) });
       if (after) await after();
       close(); toast('Ensayo guardado 🌿'); go('#/ruta?v=ensayos');
-    } })), { title: 'Resultado del ensayo' });
+    } }),
+    prev ? btn('Borrar este resultado', { cls: 'ghost', icon: 'trash', onClick: async () => { await g.deleteExam(exam); close(); toast('Resultado borrado'); } }) : null), { title: 'Resultado del ensayo' });
+}
+
+/** Metas, punto de partida, frecuencia de ensayos y fecha de la prueba. */
+function metasDialog() {
+  const p = structuredClone(pt.paes()); const num = (o, k) => h('input', { class: 'input', type: 'number', min: 100, max: 1000, step: 10, inputmode: 'numeric', value: o[k], 'aria-label': k, oninput: (e) => { const v = parseInt(e.target.value, 10); if (v >= 100 && v <= 1000) o[k] = v; } });
+  const cada = (k) => h('select', { class: 'input', 'aria-label': 'Frecuencia', onchange: (e) => { p.cad[k] = +e.target.value; } }, [[1, 'Cada semana'], [2, 'Cada 2 semanas'], [4, 'Cada 4 semanas'], [0, 'Sin ensayos']].map(([v, l]) => h('option', { value: v, selected: p.cad[k] === v }, l)));
+  const libre = (o, k, t) => h('label', { class: 'field' }, h('span', { class: 'label' }, t), h('input', { class: 'input', type: 'number', min: 100, max: 1000, inputmode: 'numeric', value: o[k] ?? '', placeholder: k === 'rank' ? 'Aún no lo sé' : '', oninput: (e) => { const v = parseFloat(e.target.value); o[k] = v >= 100 && v <= 1000 ? v : k === 'rank' ? null : o[k]; } }));
+  const fechaDe = (k, ok, t) => [h('label', { class: 'field' }, h('span', { class: 'label' }, t), h('input', { class: 'input', type: 'date', value: p[k], onchange: (e) => { if (/^\d{4}-\d\d-\d\d$/.test(e.target.value)) p[k] = e.target.value; } })), h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: p[ok], onchange: (e) => { p[ok] = e.target.checked; } }), h('span', {}, 'Ya la confirmé en demre.cl'))];
+  const close = modal(h('div', { class: 'stack' },
+    pt.PRUEBAS.map((s) => h('fieldset', { class: `mt-f c-${subjectOf(s).color}` }, h('legend', {}, icon(subjectOf(s).icon, 16), ' ', NOMBRE[s]), h('div', { class: 'grid3' }, h('label', { class: 'field' }, h('span', { class: 'label' }, 'Junio'), num(p.metas, s)), h('label', { class: 'field' }, h('span', { class: 'label' }, 'Final'), num(p.metasF, s)), h('label', { class: 'field' }, h('span', { class: 'label' }, 'Parto de'), num(p.inicio, s)), h('label', { class: 'field' }, h('span', { class: 'label' }, 'Ensayos'), cada(s))))),
+    h('p', { class: 'muted small', style: { margin: 0 } }, '«Parto de» solo se usa hasta que anotes tu primer ensayo completo. Si tienes el puntaje de tu diagnóstico, ponlo ahí.'),
+    h('fieldset', { class: 'mt-f' }, h('legend', {}, p.carrera.nombre), h('div', { class: 'grid3 tres' }, libre(p.carrera, 'nem', 'NEM'), libre(p.carrera, 'rank', 'Ranking'), libre(p.carrera, 'corte', 'Último ingreso'))),
+    fechaDe('fecha', 'confirmada', 'Primer día de la PAES de Invierno'), fechaDe('fechaF', 'confirmadaF', 'Primer día de la PAES Regular'),
+    btn('Guardar', { cls: 'primary wide', icon: 'check', onClick: async () => { await store.saveSettings({ paes: p }); close(); toast('Metas guardadas 🌿'); } })), { title: 'Mis metas' });
+}
+
+/** Curva de una prueba: lo que llevas y el camino a la meta. */
+function curva(s) {
+  const P = pt.paes(); const l = pt.generales(s); const hoy = store.dayKey(); const a = '2027-01-04'; const tot = Math.max(1, g.diffDays(a, P.fechaF));
+  const X = (k) => +(34 + Math.max(0, Math.min(1, g.diffDays(a, k) / tot)) * 270).toFixed(1); const lo = Math.min(300, ...l.map((r) => r.pts), P.inicio[s]) - 20; const Y = (v) => +(112 - ((v - lo) / (1000 - lo)) * 100).toFixed(1);
+  const d0 = l.length ? [l[l.length - 1].date, pt.nivel(s).pts] : [a, P.inicio[s]]; const camino = [d0, ...(d0[0] < P.fecha ? [[P.fecha, Math.max(P.metas[s], d0[1])]] : []), [P.fechaF, Math.max(P.metasF[s], d0[1])]].map(([k, v]) => `${X(k)},${Y(v)}`);
+  const el = h('div', { class: 'cv', html: `<svg viewBox="0 0 320 132" role="img" aria-label="Avance en ${NOMBRE[s]}">${[400, 600, 800].filter((v) => v > lo).map((v) => `<line x1="34" x2="304" y1="${Y(v)}" y2="${Y(v)}" class="cv-g"/><text x="28" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('')}<line x1="${X(hoy)}" x2="${X(hoy)}" y1="8" y2="112" class="cv-h"/><polyline points="${camino.join(' ')}" class="cv-m" fill="none"/><polyline points="${l.map((r) => `${X(r.date)},${Y(r.pts)}`).join(' ')}" class="cv-l"/>${l.map((r) => `<circle cx="${X(r.date)}" cy="${Y(r.pts)}" r="4.500" class="cv-p"/>`).join('')}<circle cx="${X(P.fecha)}" cy="${Y(P.metas[s])}" r="4" class="cv-f"/><circle cx="304" cy="${Y(P.metasF[s])}" r="5.500" class="cv-f"/><text x="34" y="128">ene</text><text x="${X(P.fecha)}" y="128" text-anchor="middle">invierno</text><text x="304" y="128" text-anchor="end">regular</text></svg>` });
+  return el;
+}
+
+/** Cuánto daría el ponderado de la carrera hoy, en junio y con las metas finales. */
+function carreraCard() {
+  const P = pt.paes(); const c = P.carrera; const n = Object.fromEntries(pt.PRUEBAS.map((s) => [s, pt.nivel(s)?.pts])); const falta = pt.PRUEBAS.filter((s) => !n[s]);
+  const hoy = pt.ponderado(n); const fin = pt.ponderado(P.metasF); const X = (v) => Math.max(2, Math.min(100, ((v - 500) / 500) * 100)) + '%';
+  return h('section', { class: 'panel cr' }, h('div', { class: 'panel-head' }, h('h2', {}, c.nombre), h('span', { class: 'muted small' }, `Último ingreso: ${c.corte}`)),
+    h('div', { class: 'cr-n' }, [['Hoy', hoy ?? '?'], ['Con las metas de junio', pt.ponderado(P.metas)], ['Con tus metas finales', fin]].map(([t, v], i) => h('div', {}, h('small', {}, t), h('b', { class: i === 2 ? 'ok' : '' }, v)))),
+    h('div', { class: 'cr-b', role: 'img', 'aria-label': `Ponderado con tus metas: ${fin}. Último ingreso: ${c.corte}` }, h('i', { style: { width: X(hoy ?? 500) } }), h('span', { class: 'cr-c', style: { left: X(c.corte) } }), h('span', { class: 'cr-f', style: { left: X(fin) } })),
+    h('p', { class: 'muted small', style: { margin: '10px 0 0' } }, falta.length ? `Tu número de hoy aparece cuando anotes un ensayo completo de ${falta.map((s) => NOMBRE[s]).join(', ').replace(/, ([^,]*)$/, ' y $1')}. ` : '', `M1 pesa 35%, Ciencias 15% y Lectora 10%. Usa tu NEM de ${c.nem}${c.rank ? ` y ranking de ${c.rank}` : ' y, como aún no sabes tu ranking, el mismo valor'}. `, 'Junio es un paso: la meta completa es para la PAES Regular.'));
 }
 
 function tabEnsayos() {
-  const today = store.dayKey();
-  const res = g.examResults(); const resBy = new Map(res.map((x) => [x.date, x]));
-  const up = g.EXAMS.filter((e) => e.date >= g.addKey(today, -7) && !resBy.has(e.date));
+  const today = store.dayKey(); const P = pt.paes(); const pr = pt.proxima(); const faltan = pt.diasParaPaes();
+  const res = g.examResults(); const hay = (e) => !!g.resultOf(e);
+  const todos = g.examsBetween(g.addKey(today, -10), g.addKey(today, 75)).filter((e) => !hay(e)); const atras = todos.filter((e) => e.date < today); const up = todos.filter((e) => e.date >= today);
   const causes = {}; for (const r of res.slice(-4)) for (const [k, v] of Object.entries(r.causes || {})) causes[k] = (causes[k] || 0) + v;
   const total = Object.values(causes).reduce((a, b) => a + b, 0); const top = Object.entries(causes).sort((a, b) => b[1] - a[1])[0];
-  const groups = [['M1', ['M1']], ['CIE', ['CIE', 'QUI']], ['LEC', ['LEC']]].map(([s, ids]) => [s, res.filter((r) => ids.includes(r.exam.s))]).filter(([, l]) => l.length);
+  const fila = (e, b) => h('div', { class: 'ex-row' }, h('span', { class: `f-ic c-${subjectOf(e.s).color}` }, icon(subjectOf(e.s).icon, 16)), h('span', { class: 'grow' }, h('b', {}, e.title), h('small', {}, `${longDay(e.date)} · ${g.examMinutes(e)} min`), h('small', { class: 'ex-m' }, cap(g.examGoal(e).txt))), b);
+  const debil = pt.PRUEBAS.map((s) => [s, Object.entries(g.weakAxes(s)).sort((a, b) => b[1] - a[1])]).filter(([, l]) => l.length);
   return h('div', {},
-    h('div', { class: 'ruta-h' }, h('div', { class: 'grow' }, h('h1', {}, 'Ensayos'), h('p', { class: 'muted', style: { margin: '4px 0 0' } }, 'Corregir vale más que el ensayo. Anota tus buenas y por qué fallaste.')),
-      btn('Agregar otro', { cls: 'soft', icon: 'plus', onClick: () => customExam() })),
-    groups.length ? h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Cómo vas')),
-      groups.map(([s, l]) => h('div', { class: `ex-g c-${subjectOf(s).color}` }, h('p', { class: 'tot-name' }, icon(subjectOf(s).icon, 15), subjectOf(s).label),
-        h('div', { class: 'ex-bars' }, l.slice(-8).map((r) => { const pc = Math.round((r.ok / r.of) * 100); return h('button', { type: 'button', class: 'ex-bar', title: `${r.exam.title}: ${r.ok} de ${r.of}`, onclick: () => examDialog(r.exam) }, h('b', {}, pc + '%'), h('span', { class: 'ex-col' }, h('i', { style: { height: Math.max(4, pc) + '%' } })), h('small', {}, shortDay(r.date))); }))))) : null,
+    h('div', { class: 'ruta-h' }, h('div', { class: 'grow' }, h('h1', {}, 'Ensayos y puntaje'), h('p', { class: 'muted', style: { margin: '4px 0 0' } }, faltan > 0 ? `Faltan ${faltan} días para la ${pr.nombre}${pr.ok ? '' : ' (fecha estimada, confírmala en demre.cl)'}.` : 'Corregir vale más que el ensayo.')),
+      h('div', { class: 'row gap wrap' }, btn('Mis metas', { cls: 'soft', icon: 'star', onClick: metasDialog }), btn('Agregar otro', { cls: 'ghost', icon: 'plus', onClick: () => customExam() }))),
+    carreraCard(),
+    h('div', { class: 'pt-g' }, pt.PRUEBAS.map((s) => {
+      const v = pt.nivel(s); const meta = pt.metaActual(s); const of = g.examTotal({ s }); const sub = subjectOf(s); const prox = up.find((e) => pt.grupo(e.s) === s && !e.mini);
+      const mas = v ? Math.max(0, pt.buenasPara(s, meta, of) - pt.buenasPara(s, v.pts, of)) : 0;
+      return h('section', { class: `panel pt c-${sub.color}` }, h('div', { class: 'pt-h' }, h('span', { class: `f-ic c-${sub.color}` }, icon(sub.icon, 18)), h('h2', { class: 'grow' }, NOMBRE[s])),
+        h('div', { class: 'pt-n' }, h('div', {}, h('small', {}, v ? 'Hoy estarías cerca de' : 'Tu nivel hoy'), h('b', {}, v ? v.pts : '?'), h('small', {}, v ? `entre ${v.de} y ${v.a}` : 'sale con tu primer ensayo completo')), h('div', {}, h('small', {}, pr.id === 'inv' ? 'Meta para junio' : 'Tu meta final'), h('b', { class: 'pt-meta' }, meta), h('small', {}, `unas ${pt.buenasPara(s, meta, of)} de ${of} buenas`))),
+        curva(s),
+        h('p', { class: 'pt-t' }, pr.id === 'inv' ? `Meta final: ${P.metasF[s]}, unas ${pt.buenasPara(s, P.metasF[s], of)} de ${of}. ` : '', v ? (mas ? `Te faltan unas ${mas} buenas más para ${pr.id === 'inv' ? 'junio' : 'tu meta'}. ` : '¡Estás en tu meta! Ahora, mantenerla. ') : '', prox ? `Próximo completo: ${shortDay(prox.date)}, busca ${g.examGoal(prox).pts}.` : ''));
+    })),
+    atras.length ? h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Por anotar')), h('div', { class: 'ex-list' }, atras.map((e) => fila(e, btn('Anotar', { cls: 'soft sm', onClick: () => examDialog(e) }))))) : null,
+    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Los que vienen'), h('a', { class: 'link-btn', href: '#/ruta?v=mes' }, 'Ver el mes')),
+      h('div', { class: 'ex-list' }, up.slice(0, 7).map((e) => fila(e, e.date === today ? btn('Anotar', { cls: 'soft sm', onClick: () => examDialog(e) }) : null))),
+      h('p', { class: 'muted small', style: { margin: '10px 0 0' } }, 'Hasta mediados de marzo casi todos son mini ensayos de lo que ya viste. Desde fines de marzo son completos.')),
+    debil.length ? h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Dónde se te van más puntos')), debil.map(([s, l]) => h('div', { class: `ex-g c-${subjectOf(s).color}` }, h('p', { class: 'tot-name' }, icon(subjectOf(s).icon, 15), NOMBRE[s]), h('div', { class: 'tot-list' }, l.map(([e, v]) => h('div', { class: `tot-row c-${subjectOf(s).color}` }, h('span', { class: 'tot-name' }, e), h('div', { class: 'tot-bar' }, h('i', { style: { width: Math.round(v * 100) + '%' } })), h('span', { class: 'tot-num' }, Math.round(v * 100) + '%'))))))) : null,
     top ? h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Por qué fallas'), h('span', { class: 'muted small' }, 'Últimos 4 ensayos')),
       h('div', { class: 'tot-list' }, g.CAUSES.filter(([id]) => causes[id]).map(([id, l]) => h('div', { class: 'tot-row c-clay' }, h('span', { class: 'tot-name' }, l), h('div', { class: 'tot-bar' }, h('i', { style: { width: Math.round((causes[id] / total) * 100) + '%' } })), h('span', { class: 'tot-num' }, causes[id])))),
       h('p', { class: 'note-tip' }, icon('sparkle', 16), h('span', {}, g.CAUSES.find((c) => c[0] === top[0])[3]))) : null,
-    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Sábados que vienen')),
-      h('div', { class: 'ex-list' }, up.slice(0, 8).map((e) => h('div', { class: 'ex-row' }, h('span', { class: `f-ic c-${subjectOf(e.s).color}` }, icon(subjectOf(e.s).icon, 16)), h('span', { class: 'grow' }, h('b', {}, e.title), h('small', {}, `${longDay(e.date)} · ${g.examMinutes(e)} min${e.goal ? ` · meta orientativa ${e.goal}` : ''}`)), e.date <= today ? btn('Anotar', { cls: 'soft sm', onClick: () => examDialog(e) }) : null)))),
-    h('p', { class: 'muted small ruta-foot' }, 'La fecha de la PAES de Invierno 2027 todavía hay que confirmarla en demre.cl. El plan asume mediados de junio, como en 2026.'));
+    res.length ? h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Los que ya hiciste')), h('div', { class: 'ex-list' }, [...res].reverse().slice(0, 12).map((r) => h('button', { type: 'button', class: 'ex-row', onclick: () => examDialog(r.exam) }, h('span', { class: `f-ic c-${subjectOf(r.exam.s).color}` }, icon('check', 16)), h('span', { class: 'grow' }, h('b', {}, r.exam.title), h('small', {}, `${longDay(r.date)} · ${r.ok} de ${r.of} buenas`)), h('strong', {}, r.exam.mini ? Math.round((r.ok / r.of) * 100) + '%' : r.points || pt.puntaje(r.exam.s, r.ok, r.of)))))) : null,
+    h('p', { class: 'muted small ruta-foot' }, 'El puntaje es aproximado: usa la tabla oficial del DEMRE de la PAES de Invierno 2026, y cada prueba tiene su propia tabla. Los mini ensayos no entran en el cálculo porque miden solo lo que ya viste.'));
 }
 function customExam() {
-  const close = modal(h('div', { class: 'amb-list' }, [['M1', 'Ensayo M1'], ['CIE', 'Ensayo Ciencias'], ['LEC', 'Ensayo Lectora']].map(([s, t]) => h('button', { type: 'button', class: 'choice', onclick: () => { close(); examDialog({ date: store.dayKey(), s, title: t, goal: null, mini: false }); } }, h('b', {}, t), h('small', {}, 'Hecho hoy')))), { title: '¿Qué ensayo hiciste?' });
+  const close = modal(h('div', { class: 'amb-list' }, [['M1', 'Ensayo M1'], ['CIE', 'Ensayo Ciencias'], ['LEC', 'Ensayo Lectora']].map(([s, t]) => h('button', { type: 'button', class: 'choice', onclick: () => { close(); examDialog({ date: store.dayKey(), s, title: t, goal: null, mini: false }); } }, h('b', {}, t), h('small', {}, 'Completo, hecho hoy')))), { title: '¿Qué ensayo hiciste?' });
 }

@@ -130,6 +130,10 @@ export const MINI_STEPS = [
   st('practice', 45, 'Mini ensayo de Ciencias', 'De Filadd, con lo que ya viste de Química, Biología y Física. Con reloj: 2 minutos por pregunta.', 'reloj'),
   st('errors', 30, 'Corrige el mismo día', 'Rehaz las malas y las que adivinaste. Anota la causa.', 'errores'),
 ];
+export const miniSteps = (s, n) => [
+  st('practice', 45, s === 'LEC' ? 'Mini ensayo de Lectora' : 'Mini ensayo de Ciencias', s === 'LEC' ? `Unos 2 o 3 textos de Filadd, ${n} preguntas, con reloj y sin pausas.` : `${n} preguntas de Filadd de lo que ya viste de Química, Biología y Física. Con reloj: 2 minutos por pregunta.`, 'reloj'),
+  st('errors', 30, 'Corrige el mismo día', 'Rehaz las malas y las que adivinaste. Anota la causa.', 'errores'),
+];
 export const EXAM_STEPS = [
   st('practice', 5, 'Prepara la mesa', 'Celular lejos, agua, hojas y lápiz. Igual que el día de la prueba.'),
   st('practice', 120, 'Ensayo con tiempo real', 'Sin pausas. Marca las dudosas y vuelve al final. No dejes ninguna en blanco: las malas no descuentan.', 'reloj'),

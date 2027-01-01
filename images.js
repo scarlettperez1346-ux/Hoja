@@ -16,13 +16,13 @@ function loadImage(blob) {
 
 const toBlob = (canvas, type, q) => new Promise((res) => canvas.toBlob((b) => res(b), type, q));
 
-export async function compressImage(file) {
+export async function compressImage(file, max = MAX_SIDE) {
   if (file.type === 'image/svg+xml' || file.type === 'image/gif') return file; // vectores y animaciones tal cual
   let source;
   try { source = window.createImageBitmap ? await createImageBitmap(file) : await loadImage(file); }
   catch { source = await loadImage(file); }
   const w = source.width; const hgt = source.height;
-  const scale = Math.min(1, MAX_SIDE / Math.max(w, hgt));
+  const scale = Math.min(1, max / Math.max(w, hgt));
   const cw = Math.max(1, Math.round(w * scale)); const ch = Math.max(1, Math.round(hgt * scale));
   const canvas = document.createElement('canvas');
   canvas.width = cw; canvas.height = ch;

@@ -4,10 +4,11 @@ import * as store from './store.js';
 import { state } from './store.js';
 import { TOPICS, topicById, topicsOf, GUIDE_SUBJECTS } from './temario.js';
 import {
-  COMBO, theorySteps, practiceSteps, reviewSteps, MINI_STEPS, EXAM_STEPS, FIX_STEPS, CARD_STEPS, RESCUE_STEPS,
+  COMBO, theorySteps, practiceSteps, reviewSteps, MINI_STEPS, miniSteps, EXAM_STEPS, FIX_STEPS, CARD_STEPS, RESCUE_STEPS,
 } from './metodos.js';
 import { templateFor } from './planner.js';
 import { subjectOf, toMin } from './horario-base.js';
+import { metaEn, buenasPara, paes, grupo } from './puntajes.js';
 
 export const parseDay = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 export const addKey = (k, n) => { const d = parseDay(k); d.setDate(d.getDate() + n); return store.dayKey(d.getTime()); };
@@ -19,33 +20,53 @@ const REV_DAYS = [3, 7, 21];
 const HORIZON = 210; // días que se proyectan
 const FRIDAY = 4;
 
-// Ensayos de los sábados (metas orientativas: suben de a poco, no son una nota).
-export const EXAMS = [
-  ['2027-01-09', 'QUI', 'Mini ensayo Química: materia y estructura atómica'],
-  ['2027-01-16', 'LEC', 'Mini ensayo Lectora'],
-  ['2027-01-23', 'M1', 'Mini ensayo M1: Números'],
-  ['2027-01-30', 'LEC', 'Ensayo general Lectora', 720],
-  ['2027-02-06', 'CIE', 'Mini ensayo Ciencias (lo visto)'],
-  ['2027-02-13', 'M1', 'Mini ensayo M1: Álgebra vista'],
-  ['2027-02-20', 'LEC', 'Mini ensayo Lectora con tiempo'],
-  ['2027-02-27', 'M1', 'Ensayo general M1', 600],
-  ['2027-03-06', 'CIE', 'Mini ensayo Ciencias (lo visto)'],
-  ['2027-03-13', 'M1', 'Mini ensayo M1: funciones y geometría vista'],
-  ['2027-03-20', 'CIE', 'Ensayo general Ciencias', 550],
-  ['2027-04-03', 'M1', 'Ensayo general M1', 690],
-  ['2027-04-10', 'CIE', 'Ensayo general Ciencias', 620],
-  ['2027-04-17', 'LEC', 'Ensayo general Lectora', 820],
-  ['2027-04-24', 'M1', 'Ensayo general M1', 750],
-  ['2027-05-08', 'CIE', 'Ensayo general Ciencias', 710],
-  ['2027-05-15', 'M1', 'Ensayo general M1', 810],
-  ['2027-05-22', 'CIE', 'Ensayo general Ciencias', 760],
-  ['2027-05-29', 'M1', 'Simulacro M1', 850],
-].map(([date, s, title, goal]) => ({ date, s, title, goal: goal || null, mini: /^Mini/.test(title) }));
-const EXAM_ROT = [['LEC', 'Ensayo general Lectora'], ['M1', 'Ensayo general M1'], ['CIE', 'Ensayo general Ciencias']];
+// ───────── calendario de ensayos ─────────
+// M1 cada semana (sábado); Ciencias y Lectora cada dos, alternadas. La frecuencia se cambia en Ensayos.
+// Hasta marzo son mini ensayos de lo visto; desde fines de marzo, ensayos completos.
+const DESDE = '2027-01-04'; const COMPLETOS = '2027-03-22'; const M1_GENERAL = ['2027-02-27', '2027-03-13'];
+const NOM = { M1: 'M1', CIE: 'Ciencias', LEC: 'Lectora', QUI: 'Química' };
 // minutos y preguntas. M1 baja de 65 a 55 preguntas desde la Admisión 2028, con el mismo tiempo.
 const EXAM_FULL = { M1: [140, 55], CIE: [160, 80], LEC: [150, 65], QUI: [160, 80] };
-export const examMinutes = (e) => (e.mini ? 90 : (EXAM_FULL[e.s] || EXAM_FULL.M1)[0]);
-export const examTotal = (e) => (e.mini ? 30 : (EXAM_FULL[e.s] || EXAM_FULL.M1)[1]);
+const DENTRO = { CIE: [50, 25], LEC: [42, 18] }; // mini ensayo que cabe en un bloque normal
+export const examMinutes = (e) => (e.dentro ? (DENTRO[e.s] || DENTRO.CIE)[0] : e.mini ? 65 : (EXAM_FULL[e.s] || EXAM_FULL.M1)[0]);
+export const examTotal = (e) => (e.dentro ? (DENTRO[e.s] || DENTRO.CIE)[1] : e.mini ? 30 : (EXAM_FULL[e.s] || EXAM_FULL.M1)[1]);
+/** Meta de un ensayo: puntaje en los completos, 7 de cada 10 en los mini. */
+export function examGoal(e) {
+  const of = examTotal(e);
+  if (e.mini) { const ok = Math.ceil(of * 0.7); return { ok, of, txt: `meta ${ok} de ${of} buenas` }; }
+  const pts = e.goal || metaEn(e.s, e.date); const ok = buenasPara(e.s, pts, of);
+  return { pts, ok, of, txt: `meta ${pts} puntos, unas ${ok} de ${of} buenas` };
+}
+const USEFUL = (b) => !['PAU', 'OTR', 'LEC', 'REP', 'ENS'].includes(b.subject);
+let wkCache = new Map();
+/** Ensayos de una semana: fecha → ensayo. Depende del horario y de la frecuencia elegida. */
+export function weekExams(mon) {
+  watch();
+  if (wkCache.has(mon)) return wkCache.get(mon);
+  const out = new Map(); wkCache.set(mon, out);
+  const wk = diffDays(DESDE, mon) / 7; if (wk < 0) return out;
+  const P = paes(); const fin = [P.fecha, P.fechaF].map((f) => diffDays(mon, f)).find((n) => n >= -13 && n <= 27) ?? 99; const full = mon >= COMPLETOS;
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ i, k: addKey(mon, i) })).map((d) => ({ ...d, b: blocksOf(d.k) }));
+  const due = ['M1', 'CIE', 'LEC'].filter((s) => { const c = +P.cad[s]; return c > 0 && (s === 'M1' || wk > 0) && (wk - (s === 'CIE' && c > 1 ? 1 : 0)) % c === 0; });
+  const sat = days.find((d) => d.b.some((b) => b.subject === 'ENS' && has(b, 'exam')));
+  const put = (k, s, x) => out.set(k, { date: k, s, goal: null, mini: false, title: `${x.mini ? 'Mini ensayo' : 'Ensayo general'} ${NOM[s]}${x.mini ? ' (lo visto)' : ''}`, ...x });
+  if (sat) {
+    if (fin >= -6 && fin <= 20) { out.set(sat.k, { date: sat.k, s: 'GEN', title: 'Repaso suave: fórmulas y tarjetas', mini: true, soft: true }); if (due[0] === 'M1') due.shift(); }
+    else if (due.length) { const s = due.shift(); const gen = full || (s === 'M1' && M1_GENERAL.includes(sat.k)); put(sat.k, s, gen ? { ...(fin > 20 && fin <= 27 && s === 'M1' ? { title: 'Simulacro M1' } : {}) } : { mini: true }); } else out.set(sat.k, { date: sat.k, s: 'GEN', title: 'Sábado sin ensayo: errores y tarjetas', mini: true, soft: true });
+  } else if (due[0] === 'M1') due.shift(); // sábado de descanso: esa semana no se fuerza
+  if (fin >= -13 && fin <= 13) return out;
+  const pick = (ok, pref) => pref.map((i) => days[i]).find((d) => !out.has(d.k) && ok(d));
+  for (const s of due) {
+    const d = full ? pick((x) => x.b.filter(USEFUL).length >= 3, [2, 3, 1, 0]) : null;
+    if (d) { put(d.k, s, {}); continue; }
+    const e = pick((x) => x.b.some((b) => b.subject === s), s === 'CIE' ? [4, 3, 2, 1, 0] : [2, 3, 1, 0, 4]);
+    if (e) put(e.k, s, { mini: true, dentro: true });
+  }
+  return out;
+}
+export const examOn = (key) => weekExams(mondayKey(key)).get(key) || null;
+/** Ensayos entre dos fechas, en orden. */
+export function examsBetween(a, b) { const out = []; for (let m = mondayKey(a); m <= b; m = addKey(m, 7)) out.push(...weekExams(m).values()); return out.filter((e) => !e.soft && e.date >= a && e.date <= b).sort((x, y) => (x.date < y.date ? -1 : 1)); }
 
 // Avisos por semana (lunes → texto)
 export const WEEK_NOTES = {
@@ -76,7 +97,7 @@ export async function patchTopic(id, patch) { return store.saveTopic({ ...progre
 // ───────── proyección ─────────
 let cache = null;
 let watching = false;
-function watch() { if (!watching) { watching = true; store.subscribe(() => { cache = null; }); } }
+function watch() { if (!watching) { watching = true; store.subscribe(() => { cache = null; wkCache = new Map(); }); } }
 
 const blocksOf = (key) => [...(templateFor(key)?.blocks || [])].sort((a, b) => toMin(a.start) - toMin(b.start));
 const has = (b, type) => (b.segments || []).some((x) => x.type === type);
@@ -89,7 +110,7 @@ function pendingOf(s) {
 }
 
 function context(today) {
-  const c = { q: {}, total: {}, cur: {}, hist: {}, prac: {}, firm: {}, ensRot: 0, midWeek: null };
+  const c = { q: {}, total: {}, cur: {}, hist: {}, prac: {}, firm: {} , ejes: weakAxes('M1') };
   for (const s of GUIDE_SUBJECTS) {
     const active = topicsOf(s).filter((t) => !isHidden(t.id) && !isKnown(t.id));
     c.total[s] = active.reduce((a, t) => a + t.sessions.length, 0) || 1;
@@ -121,7 +142,7 @@ function dueReviews(c, s, key, commit) {
 
 function weakest(c, s) {
   const pool = topicsOf(s).filter((t) => !isHidden(t.id));
-  const score = (t) => { const r = ratio(topicStatus(t).last); return (c.prac[t.id] || 0) * 2 + (r == null ? 0.65 : r) - t.dif * 0.05; };
+  const score = (t) => { const r = ratio(topicStatus(t).last); return (c.prac[t.id] || 0) * 2 + (r == null ? 0.65 : r) - t.dif * 0.05 - (s === 'M1' ? (c.ejes[t.eje] || 0) * 0.4 : 0); };
   return pool.sort((a, b) => score(a) - score(b))[0] || topicsOf(s)[0];
 }
 
@@ -155,18 +176,14 @@ function scienceFor(c, used, theory) {
   return list.sort((a, b) => score(b) - score(a))[0];
 }
 
-function examFor(key, c) {
-  const e = EXAMS.find((x) => x.date === key);
-  if (e) return e;
+function examFor(key) {
   if (key < '2027-01-09') return { date: key, s: 'GEN', title: 'Organiza tu partida', mini: true, setup: true };
-  if (key > '2027-05-29' && key < '2027-06-20') return { date: key, s: 'GEN', title: 'Repaso suave: fórmulas y tarjetas', mini: true, soft: true };
-  const [s, title] = EXAM_ROT[c.ensRot++ % EXAM_ROT.length];
-  return { date: key, s, title, goal: null, mini: false };
+  return examOn(key) || { date: key, s: 'GEN', title: 'Repaso suave: fórmulas y tarjetas', mini: true, soft: true };
 }
 
 function assign(b, key, c, day) {
   const log = state.topics.get(`log-${key}-${b.id}`);
-  if (log && !log.deleted && log.item) { if (log.item.s) day.used.add(log.item.s); return { ...log.item, done: true, result: log.result || null }; }
+  if (log && !log.deleted && log.item) { if (log.item.type === 'ensayo') { if (log.item.exam?.dentro) day.inDone = true; else { day.step = 1; day.exBlock = b.id; } } if (log.item.type === 'sigue') day.step = 2; if (log.item.type === 'correccion') day.step = 3; if (log.item.s) day.used.add(log.item.s); return { ...log.item, done: true, result: log.result || null }; }
   if (b.subject === 'PAU' || b.subject === 'OTR') return null;
   const pick = state.topics.get(`pick-${key}-${b.id}`);
   if (pick && !pick.deleted && topicById(pick.topicId)) {
@@ -178,17 +195,21 @@ function assign(b, key, c, day) {
     return { type: 'teoria', s: t.s, topicId: t.id, n: pick.n, picked: true };
   }
   if (b.subject === 'ENS') {
-    if (has(b, 'exam')) { day.exam = examFor(key, c); return { type: day.exam.setup ? 'partida' : day.exam.soft ? 'suave' : 'ensayo', s: day.exam.s === 'GEN' ? null : day.exam.s, exam: day.exam }; }
+    if (has(b, 'exam')) { day.exam = examFor(key); return { type: day.exam.setup ? 'partida' : day.exam.soft ? 'suave' : 'ensayo', s: day.exam.s === 'GEN' ? null : day.exam.s, exam: day.exam }; }
     if (day.exam?.setup || day.exam?.soft) return { type: 'tarjetas', s: null };
     return { type: 'correccion', s: day.exam?.s || 'M1', exam: day.exam || null };
   }
   if (b.subject === 'REP') return { type: has(b, 'practice') ? 'rescate' : has(b, 'plan') ? 'cierre' : 'tarjetas', s: null };
 
   const theory = has(b, 'study') || b.subject === 'LEC';
-  // segunda etapa (desde abril): un ensayo entre semana, en el primer día libre de martes a jueves
-  if (day.mid && day.midStep < 2 && theory && b.subject !== 'LEC') {
-    day.midStep++;
-    return day.midStep === 1 ? { type: 'ensayo', s: day.mid.s, exam: day.mid } : { type: 'correccion', s: day.mid.s, exam: day.mid };
+  const e = day.week;
+  if (e && !e.soft && e.dentro && !day.inDone && b.subject === e.s) { day.inDone = true; day.used.add(e.s); return { type: 'ensayo', s: e.s, exam: e }; }
+  // ensayo completo entre semana: ocupa dos bloques y el siguiente es la corrección
+  if (e && !e.soft && !e.dentro && !day.ens && USEFUL(b) && day.step < 3) {
+    day.step++;
+    if (day.step === 1) { day.exBlock = b.id; return { type: 'ensayo', s: e.s, exam: e }; }
+    if (day.step === 2) { const l = state.topics.get(`log-${key}-${day.exBlock}`); return { type: 'sigue', s: e.s, exam: e, ...(l && !l.deleted ? { done: true } : {}) }; }
+    return { type: 'correccion', s: e.s, exam: e };
   }
   let s = b.subject;
   if (s === 'CIE') { s = scienceFor(c, day.used, theory && day.wd !== FRIDAY); c.prac['s' + s] = (c.prac['s' + s] || 0) + 1; }
@@ -208,19 +229,12 @@ function build() {
   const today = store.dayKey();
   const c = context(today);
   const days = new Map();
-  let midRot = 0; let midWeekDone = null;
   for (let i = 0; i < HORIZON; i++) {
     const key = addKey(today, i);
     const blocks = blocksOf(key);
     if (!blocks.length) continue;
     const wd = weekday(key);
-    const day = { wd, used: new Set(), exam: null, mid: null, midStep: 0 };
-    const week = mondayKey(key);
-    if (key >= '2027-03-29' && key <= '2027-06-04' && wd >= 1 && wd <= 3 && blocks.length >= 5 && midWeekDone !== week) {
-      midWeekDone = week;
-      const [s, title] = [['LEC', 'Ensayo general Lectora'], ['CIE', 'Ensayo general Ciencias'], ['M1', 'Ensayo general M1']][midRot++ % 3];
-      day.mid = { date: key, s, title, goal: null, mini: false };
-    }
+    const day = { wd, used: new Set(), exam: null, week: examOn(key), ens: blocks.some((b) => b.subject === 'ENS'), step: 0, inDone: false };
     const m = new Map();
     for (const b of blocks) m.set(b.id, assign(b, key, c, day));
     days.set(key, m);
@@ -269,11 +283,11 @@ export function weekPlan(monday) {
   for (const t of TOPICS) for (const x of t.sessions) { const d = sessionDone(t.id, x.n); if (d && d.date >= monday && d.date <= addKey(monday, 6)) { push(t.s, { key: d.date, t, x, done: true }); seen.add(t.id + '/' + x.n); } }
   for (let i = 0; i < 7; i++) {
     const key = addKey(monday, i);
-    if (key < today) { const e = state.topics.get('ens-' + key); if (e && !e.deleted) out.exams.push({ key, exam: e.exam, result: e }); continue; }
+    if (key < today) { for (const e of examResults().filter((x) => x.date === key)) out.exams.push({ key, exam: e.exam, result: e }); continue; }
     for (const { item } of dayItems(key)) {
       if (!item) continue;
       if (item.type === 'teoria' && !seen.has(item.topicId + '/' + item.n)) { const t = topicById(item.topicId); push(item.s, { key, t, x: t.sessions[item.n - 1], done: false }); }
-      if (item.type === 'ensayo') { const e = state.topics.get('ens-' + key); out.exams.push({ key, exam: item.exam, result: e && !e.deleted ? e : null }); }
+      if (item.type === 'ensayo') out.exams.push({ key, exam: item.exam, result: resultOf(item.exam) });
       if (item.type === 'practica' || item.type === 'repaso' || item.type === 'mini') out.reviews++;
     }
   }
@@ -298,7 +312,8 @@ export function describe(item, key = store.dayKey()) {
     }
     case 'repaso': return { ...base, tag: 'Repaso', title: `Repaso mezclado de ${subjName(item.s)}`, line: item.mix.map(nm).join(' · '), short: `Repaso: ${item.mix.map(nm).join(' y ')}`, methods: ['recall', 'espaciada', 'mezclar'], steps: reviewSteps(item.mix.map(nm)) };
     case 'mini': return { ...base, tag: 'Mini ensayo', title: 'Mini ensayo de Ciencias', line: 'Lo visto de Química, Biología y Física', short: 'Mini ensayo de Ciencias', methods: ['reloj', 'errores'], steps: MINI_STEPS };
-    case 'ensayo': return { ...base, tag: item.exam.mini ? 'Mini ensayo' : 'Ensayo', title: item.exam.title, line: `${examMinutes(item.exam)} min con tiempo real${item.exam.goal ? ` · meta orientativa ${item.exam.goal}` : ''}`, short: item.exam.title, methods: ['reloj'], steps: EXAM_STEPS };
+    case 'ensayo': return { ...base, tag: item.exam.mini ? 'Mini ensayo' : 'Ensayo', title: item.exam.title, line: `${examMinutes(item.exam)} min con reloj · ${examGoal(item.exam).txt}`, short: item.exam.title, methods: item.exam.dentro ? ['reloj', 'errores'] : ['reloj'], steps: item.exam.dentro ? miniSteps(item.exam.s, examTotal(item.exam)) : EXAM_STEPS };
+    case 'sigue': return { ...base, tag: 'Ensayo', title: 'Termina tu ensayo', line: 'Este bloque queda para terminarlo y descansar antes de corregir', short: 'Sigue el ensayo', methods: ['reloj'], steps: [{ g: 'practice', w: 60, t: 'Termina tu ensayo', d: 'Si ya terminaste, descansa hasta la corrección.', m: null }] };
     case 'correccion': return { ...base, tag: 'Corrección', title: `Corrige: ${item.exam ? item.exam.title[0].toLowerCase() + item.exam.title.slice(1) : 'tu ensayo'}`, line: 'Aquí es donde sube el puntaje', short: 'Corrección del ensayo', methods: ['errores', 'recall'], steps: FIX_STEPS };
     case 'partida': return { ...base, tag: 'Organización', title: 'Organiza tu partida', line: 'Corrige tus diagnósticos y arma tu cuaderno de errores', short: 'Organiza tu partida', methods: ['errores'], steps: [
       { g: 'practice', w: 50, t: 'Corrige tus diagnósticos', d: 'Anota tus buenas de cada prueba y en qué eje fallaste más.', m: 'errores' },
@@ -322,6 +337,7 @@ export function describe(item, key = store.dayKey()) {
 /** Segmentos del bloque para este tipo de actividad (los ensayos usan su duración real). */
 export function segmentsFor(item, segments) {
   if (!item) return segments;
+  if (item.type === 'ensayo' && item.exam.dentro) { const m = examMinutes(item.exam); const tot = segments.reduce((a, x) => a + (+x.min || 0), 0); return [{ type: 'exam', min: m, label: item.exam.title }, { type: 'break', min: 5, label: '' }, { type: 'errors', min: Math.max(15, tot - m - 5), label: 'Corregir el mismo día' }]; }
   if (item.type === 'ensayo') return [{ type: 'exam', min: examMinutes(item.exam), label: item.exam.title }];
   if (item.type === 'correccion' && !segments.some((s) => s.type === 'errors')) return [{ type: 'errors', min: 50, label: 'Corregir y anotar cada error' }, { type: 'break', min: 15, label: '' }];
   if (item.type === 'partida') return [{ type: 'practice', min: 50, label: 'Diagnósticos' }, { type: 'break', min: 10, label: '' }, { type: 'practice', min: 50, label: 'Cuaderno de errores' }];
@@ -402,10 +418,24 @@ export async function undo(item, key, blockId) {
 export async function pickFor(key, blockId, topicId, n) {
   await store.saveTopic({ id: `pick-${key}-${blockId}`, topicId, n, deleted: !topicId });
 }
-export async function saveExam(exam, { ok, of, points = null, causes = {} }) {
-  await store.saveTopic({ id: 'ens-' + exam.date, exam: { ...exam }, date: exam.date, ok, of, points, causes });
+const ensId = (e) => { const base = 'ens-' + e.date; const x = state.topics.get(base); return x && !x.deleted && x.exam?.s !== e.s ? `${base}-${e.s}` : base; };
+export function resultOf(e) { const x = state.topics.get(ensId(e)); return x && !x.deleted ? x : null; }
+export async function saveExam(exam, { ok, of, points = null, causes = {}, ejes = {} }) {
+  const prev = resultOf(exam);
+  const goal = exam.mini ? null : exam.goal || prev?.exam?.goal || metaEn(exam.s, exam.date);
+  await store.saveTopic({ id: ensId(exam), exam: { ...exam, goal }, date: exam.date, ok, of, points, causes, ejes });
 }
+export async function deleteExam(exam) { const x = resultOf(exam); if (x) await store.saveTopic({ ...x, deleted: true }); }
 export const examResults = () => [...state.topics.values()].filter((x) => !x.deleted && x.id.startsWith('ens-')).sort((a, b) => (a.date < b.date ? -1 : 1));
+/** Ejes donde se pueden anotar malas, por prueba. */
+export const AXES = { M1: ['Números', 'Álgebra y funciones', 'Geometría', 'Probabilidad y estadística'], CIE: ['Química', 'Biología', 'Física'], LEC: ['Localizar', 'Interpretar', 'Evaluar'] };
+/** Qué parte de las malas recientes cae en cada eje (0 a 1). */
+export function weakAxes(s) {
+  const out = {}; let tot = 0;
+  for (const r of examResults().filter((x) => grupo(x.exam?.s) === s).slice(-4)) for (const [k, v] of Object.entries(r.ejes || {})) { out[k] = (out[k] || 0) + v; tot += v; }
+  if (tot) for (const k of Object.keys(out)) out[k] /= tot;
+  return out;
+}
 
 // ───────── tarjetas listas ─────────
 const TAG = { M1: 'M1', QUI: 'Química', BIO: 'Biología', FIS: 'Física', LEC: 'Lectora' };

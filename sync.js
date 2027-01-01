@@ -127,6 +127,7 @@ export async function cleanupMedia() {
     for (const m of txt.matchAll(/media:([\w-]+)/g)) used.add(m[1]);
     if (n.image) used.add(n.image);
   }
+  for (const t of state.topics.values()) if (!t.deleted && t.img) used.add(t.img); // fotos del tablero
   // también las de notas borradas recientemente siguen sin usarse: se limpian
   const all = await db.getAll('media');
   let freed = 0; let count = 0;

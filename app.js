@@ -15,6 +15,7 @@ import * as ruta from './guia-ui.js';
 import * as planner from './planner.js';
 import * as ap from './apariencia.js';
 import { verPersonalizar } from './personalizar.js';
+import { verTablero, miniTablero } from './tablero.js';
 
 const app = document.getElementById('app');
 const TYPE_LABEL = { basic: 'Básica', reversed: 'Invertida', cloze: 'Texto oculto', image: 'Imagen oculta' };
@@ -37,6 +38,7 @@ function route() {
   }
   else if (parts[0] === 'horario') cleanup = withTopBar((main) => (parts[1] === 'ajustes' ? planner.viewScheduleSettings(main) : planner.viewHorario(main, params)));
   else if (parts[0] === 'personalizar') cleanup = withTopBar((main) => verPersonalizar(main, params));
+  else if (parts[0] === 'tablero') cleanup = withTopBar((main) => verTablero(main));
   else if (parts[0] === 'ruta') cleanup = withTopBar((main) => ruta.viewRuta(main, params));
   else if (parts[0] === 'paso') cleanup = withTopBar((main) => ruta.viewPaso(main, params));
   else if (parts[0] === 'bloque') cleanup = planner.viewRunner(app);
@@ -85,6 +87,7 @@ function topBar() {
       iconBtn('route', 'Mi ruta: qué estudiar', () => go('#/ruta'), /^#\/(ruta|paso)/.test(location.hash) ? 'on' : ''),
       iconBtn('calendar', 'Horario', () => go('#/horario'), location.hash.startsWith('#/horario') ? 'on' : ''),
       iconBtn('timer', 'Pomodoro', () => pomo.openSettings()),
+      iconBtn('ph-push-pin', 'Mi tablero', () => go('#/tablero'), location.hash.startsWith('#/tablero') ? 'on hide-sm' : 'hide-sm'),
       iconBtn('brush', 'Personalizar', () => go('#/personalizar'), location.hash.startsWith('#/personalizar') ? 'on hide-sm' : 'hide-sm'),
       iconBtn('settings', 'Ajustes y respaldo', openSettings)));
   return { el: bar, destroy: () => { if (pw) pw.destroy(); pill.destroy(); } };
@@ -208,6 +211,7 @@ function viewHome() {
       avisoKoi(),
       quickRow(null),
       planner.nowCard(),
+      miniTablero(),
       backupNudge ? h('div', { class: 'nudge' }, icon('info', 18), h('span', {}, 'Hace tiempo no respaldas. Conecta Google Drive o descarga un respaldo en Ajustes.'), btn('Abrir ajustes', { cls: 'ghost sm', onClick: openSettings })) : null,
       h('div', { class: 'home-grid' },
         h('section', { class: 'panel folders' },
@@ -239,6 +243,7 @@ function folderMenu(anchor, f) {
     { label: 'Repaso libre', icon: 'shuffle', onClick: () => go(`#/study/${f.id}?mode=free`) },
     { label: 'Nueva tarjeta aquí', icon: 'plus', onClick: () => go('#/new?folder=' + f.id) },
     { label: 'Nueva subcarpeta', icon: 'folderPlus', onClick: () => folderDialog({ parentId: f.id }) },
+    { label: 'Color e ícono', icon: 'palette', onClick: () => ap.dialogoIcono({ titulo: f.name, valor: f.icon || 'leaf', color: f.color || 'sage', alGuardar: (x) => store.saveFolder({ ...store.state.folders.get(f.id), ...x }) }) },
     { label: 'Editar carpeta', icon: 'edit', onClick: () => folderDialog(f) },
     { label: 'Eliminar', icon: 'trash', danger: true, onClick: () => removeFolder(f) },
   ]);
@@ -258,7 +263,7 @@ function treeRow(f, depth) {
   const kids = store.childrenOf(f.id);
   const open = expanded.has(f.id);
   const c = store.counts(f.id);
-  const row = h('div', { class: 'tree-row', style: { '--depth': depth } },
+  const row = h('div', { class: `tree-row c-${f.color || 'sage'}`, style: { '--depth': depth } },
     kids.length
       ? h('button', { class: 'twisty' + (open ? ' open' : ''), 'aria-label': open ? 'Contraer' : 'Expandir', onclick: (e) => { e.stopPropagation(); open ? expanded.delete(f.id) : expanded.add(f.id); saveExpanded(); store.notify(); } }, icon('chevron', 16))
       : h('span', { class: 'twisty-space' }),

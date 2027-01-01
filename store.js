@@ -22,6 +22,8 @@ export const DEFAULT_SETTINGS = {
   schedule: null,
   guideFriday: true,
   look: null,
+  paes: null,
+  tablero: null,
   updatedAt: 0,
 };
 
@@ -80,7 +82,7 @@ export function dayKey(ts = Date.now()) {
 export function endOfToday() { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime(); }
 
 // ───────── carpetas ─────────
-export const FOLDER_COLORS = ['sage', 'moss', 'sand', 'clay', 'rose', 'lavender', 'sky', 'mist', 'honey', 'stone', 'coral', 'jade', 'indigo', 'ciruela', 'lima', 'cacao'];
+export const FOLDER_COLORS = ['sage', 'moss', 'sand', 'clay', 'rose', 'lavender', 'sky', 'mist', 'honey', 'stone', 'coral', 'jade', 'indigo', 'ciruela', 'lima', 'cacao', 'frambuesa', 'chicle', 'durazno', 'mango', 'oliva', 'pino', 'menta', 'turquesa', 'cielo', 'oceano', 'marino', 'violeta', 'uva', 'malva', 'vino', 'ladrillo', 'grafito', 'plata'];
 
 export function childrenOf(parentId) {
   return liveFolders().filter((f) => (f.parentId || null) === (parentId || null))
