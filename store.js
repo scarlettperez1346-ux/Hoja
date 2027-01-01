@@ -159,7 +159,7 @@ export async function saveNote(n) {
       if (alive.folderId !== note.folderId) changedCards.push({ ...alive, folderId: note.folderId, updatedAt: now });
     } else {
       const dead = existing.find((c) => c.ord === ord);
-      changedCards.push({ ...newCardState(now), id: dead ? dead.id : uid(), noteId: note.id, ord, folderId: note.folderId, createdAt: now, updatedAt: now, deleted: false });
+      changedCards.push({ ...newCardState(now), id: dead ? dead.id : /^(g|mz)-/.test(note.id) ? `${note.id}.${ord}` : uid(), noteId: note.id, ord, folderId: note.folderId, createdAt: now, updatedAt: now, deleted: false });
     }
   }
   for (const c of existing) if (!c.deleted && !want.includes(c.ord)) changedCards.push({ ...c, deleted: true, updatedAt: now });

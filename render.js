@@ -9,7 +9,7 @@ export function escapeHtml(s) {
 
 // $$…$$, \[…\], \(…\), $…$
 const MATH_RE = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^\n$]+?)\$/g;
-const ESC_DOLLAR = '\uE020';
+const ESC_DOLLAR = '\uF8F0'; // KaTeX usa \uE020 para el signo ≠
 
 function renderMath(tex, display) {
   const k = window.katex;

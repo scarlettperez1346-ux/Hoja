@@ -4,6 +4,7 @@ import * as store from './store.js';
 import { state } from './store.js';
 import * as audio from './audio.js';
 import * as pomo from './pomodoro.js';
+import * as mz from './mazo.js';
 import * as sync from './sync.js';
 import { heatmapCard } from './heatmap.js';
 import { openSearch } from './search.js';
@@ -384,6 +385,16 @@ function chooseImport(nNotes) {
   });
 }
 
+function listoMazo(data, r) {
+  const nada = !r.nuevas && !r.arregladas;
+  const close = modal(h('div', { class: 'stack' },
+    h('p', {}, nada ? 'Ya tenías todas estas tarjetas. No se cambió nada.' : h('b', {}, [r.tarjetas ? `${r.tarjetas} tarjetas nuevas` : '', r.arregladas ? `${r.arregladas} corregidas` : ''].filter(Boolean).join(' y ') + '.')),
+    nada ? null : h('p', { class: 'muted' }, `Están en tus carpetas, una subcarpeta por sub eje (${data.mazo.subs.length} en total). Lo que ya tenías sigue igual.`),
+    nada ? null : h('p', { class: 'note-tip' }, icon('sparkle', 16), h('span', {}, 'Abre la subcarpeta del sub eje que estás viendo y toca Estudiar. En el repaso general aparecen de a poco, según tus tarjetas nuevas por día.')),
+    h('div', { class: 'row end gap' }, btn('Ver mis carpetas', { cls: 'primary', onClick: () => { close(); go('#/'); } }))),
+  { title: data.mazo.title || 'Tarjetas agregadas' });
+}
+
 async function openSettings() {
   const s = state.settings;
   let storageInfo = '';
@@ -420,6 +431,13 @@ async function openSettings() {
     if (!file) return;
     try {
       const data = await sync.readBackupFile(file);
+      if (mz.esMazo(data)) {
+        toast('Agregando tus tarjetas…');
+        const r = await mz.importarMazo(data);
+        sync.scheduleAutoSync(); closeSet();
+        listoMazo(data, r);
+        return;
+      }
       const choice = await chooseImport(data.notes.filter((n) => !n.deleted).length);
       if (!choice) return;
       const replace = choice === 'replace';
@@ -450,7 +468,7 @@ async function openSettings() {
     h('section', {}, h('h3', {}, 'Respaldo manual'),
       h('div', { class: 'row gap wrap' },
         btn('Exportar todo (.json)', { cls: 'soft', icon: 'download', onClick: () => sync.downloadBackup().then(() => toast('Respaldo descargado')) }),
-        btn('Importar respaldo', { cls: 'ghost', icon: 'upload', onClick: () => fileIn.click() }), fileIn),
+        btn('Importar tarjetas o respaldo', { cls: 'ghost', icon: 'upload', onClick: () => fileIn.click() }), fileIn),
       h('div', { class: 'row gap wrap' },
         btn('Limpiar imágenes sin usar', { cls: 'ghost sm', icon: 'trash', onClick: async () => { const r = await sync.cleanupMedia(); toast(r.count ? `${r.count} imágenes eliminadas (${(r.freed / 1048576).toFixed(1)} MB)` : 'No hay imágenes sin usar'); } })),
       storageInfo ? h('p', { class: 'muted small' }, storageInfo) : null),
